@@ -67,7 +67,7 @@ local KINDS = {
 		label = "Model (json_serializable)",
 		requires = { JSON_ANNOTATION },
 		files = {
-			{ template = "model", path = "data/models/{{snake}}_model.dart" },
+			{ template = "model", path = "data/models/{{snake}}.dart" },
 		},
 	},
 	{
@@ -265,8 +265,27 @@ local function ask_name(default_name, on_name)
 	end)
 end
 
-local function ask_feature(features, on_feature)
-	local choices = vim.list_extend(vim.deepcopy(features), { NEW_FEATURE_LABEL })
+local function detect_current_feature(features_root)
+	local current_path = vim.api.nvim_buf_get_name(0)
+	return current_path:match("^" .. vim.pesc(features_root) .. "/([^/]+)/")
+end
+
+local function features_current_first(features, current_feature)
+	local ordered = {}
+	if current_feature and vim.tbl_contains(features, current_feature) then
+		table.insert(ordered, current_feature)
+	end
+	for _, feature in ipairs(features) do
+		if feature ~= current_feature then
+			table.insert(ordered, feature)
+		end
+	end
+	return ordered
+end
+
+local function ask_feature(project, on_feature)
+	local features = features_current_first(list_features(project.features_root), detect_current_feature(project.features_root))
+	local choices = vim.list_extend(features, { NEW_FEATURE_LABEL })
 	vim.ui.select(choices, { prompt = PROMPT_FEATURE }, function(choice)
 		if not choice then
 			return
@@ -343,7 +362,7 @@ function M.prompt_new_file()
 	end
 
 	ask_kind(available_kinds(project.pubspec_lines), function(kind)
-		ask_feature(list_features(project.features_root), function(feature)
+		ask_feature(project, function(feature)
 			ask_name(nil, function(snake_name)
 				create_files(project, { kind }, feature, snake_name)
 			end)
@@ -392,7 +411,7 @@ function M.prompt_new_feature()
 		return
 	end
 
-	ask_feature(list_features(project.features_root), function(feature)
+	ask_feature(project, function(feature)
 		ask_name(feature, function(snake_name)
 			ask_optional_kinds(optional_kinds, function(chosen_optional_kinds)
 				local scaffold_kinds = vim.list_extend(vim.deepcopy(required_kinds), chosen_optional_kinds)
