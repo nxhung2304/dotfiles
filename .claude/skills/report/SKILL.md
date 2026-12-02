@@ -23,6 +23,7 @@ Write for yourself, in one sentence, the single thing the reader must answer, de
 2. **Name things by feature, not by code.** Say "login", "payment", "data upload" — not file, class, or function names. Drop counts and ratios unless they change the reader's decision.
 3. **Concrete over abstract.** "Most cases aren't handled yet" is vague; "handled: A, B, C — not handled: X, Y, Z" is clear. When the reader can't picture what a phrase refers to, replace it with a short have/lack list in feature terms. Use words that mean the same thing to the writer and the reader. If a word names something the reader's system defines differently (e.g. one record vs. one user action), describe what the user does or sees instead. Make clear which date, count or unit a phrase refers to.
 4. **Short but complete.** Every line must answer a question the reader would ask; cut everything else. Prefer labelled one-liners (`Vấn đề:` / `Giải pháp:` / `Rủi ro:`) over paragraphs. Shortening means compressing wording, never dropping an idea the reader needs.
+   - One question, one line: answer each question the reader would ask in a single sentence that gives the reason, not the evidence behind it. For a technical reader (reviewer, developer) keep the one key technical term that makes the reason clear; leave versions, commit ids, file paths and how it was verified in your own notes unless the reader must look them up.
 5. **Verified or labelled.** Before writing a claim (feasible / not feasible, root cause, "SDK doesn't support X", "X is used / can't be removed"), check the code, SDK, or docs, then double-check by searching for counter-evidence (other callers, other entry points, config, server side). If it can't be checked, write it as a guess inside the paste-ready block, not only in the notes. An estimate is always an estimate.
 6. **Paste-ready output.** Give the report as one block the user can paste as-is. Outside the block, write at most two lines: what changed and why. No verification notes, sources or alternatives unless the user asks. Keep hedging and code references out of the paste-ready block.
 7. **Default to the shortest form.** Write only the conclusion and the point the reader must act on. No background, old-logic recap, recommendation or extra questions unless the user asks for them or the reader cannot answer without them.
@@ -133,6 +134,12 @@ Read it as the recipient and fix whatever triggers one of these questions:
 
 **Small bug, root cause clear, nobody affected:**
 > Symptom: [X]. Cause: [Y, in plain words]. Fixed in PR #N; no action needed for current users.
+
+**Technical note for a reviewer (PR description, review reply):**
+> [One sentence: what breaks and when.]
+> - [Why the odd-looking code exists, one line.]
+> - [Why it only happens in case X, one line.]
+> - [What the change does and why it is safe, one line.]
 
 **Confirmation ask:**
 > @[name]

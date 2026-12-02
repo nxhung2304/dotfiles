@@ -16,14 +16,15 @@ from datetime import datetime
 DEFAULT_IDLE_MINUTES = 30
 SECONDS_PER_HOUR = 3600
 SECONDS_PER_MINUTE = 60
+MINUTES_PER_HOUR = 60
 DATE_FORMAT = "%Y-%m-%d"
 ROUNDING_STEP_HOURS = 0.05
 TRANSCRIPTS_ROOT = os.path.expanduser("~/.claude/projects")
 SPECS_ISSUES_DIR = os.path.join("specs", "issues")
 UNASSIGNED = "none"
 
-PHASES = ("plan", "implement", "review", "fix_spec", "fix_code")
-WORK_PHASES = ("plan", "implement")
+PHASES = ("plan", "implement", "test", "review", "fix_spec", "fix_code")
+WORK_PHASES = ("plan", "implement", "test")
 REVIEW_PHASES = ("review", "fix_spec", "fix_code")
 PLAN_SKILLS = frozenset({
     "feature-discuss", "generate-issues", "github-issues-to-md", "implement-prepare",
@@ -38,6 +39,7 @@ ISSUE_MENTION_PATTERN = re.compile(
 )
 SPEC_PATH_PATTERN = re.compile(r"specs/issues/([\w.-]+?)(?:/|\.md|\")")
 SPEC_ISSUE_LINK_PATTERN = re.compile(r"GitHub Issue:\s*#(\d+)|github\.com/[^/\s]+/[^/\s]+/issues/(\d+)")
+SUBAGENT_SPEC_ISSUE_LINK_PATTERN = re.compile(r"GitHub Issue:\**\s*#(\d+)|github\.com/[^/\s]+/[^/\s]+/issues/(\d+)")
 COMMAND_NAME_PATTERN = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
 REFLOG_CHECKOUT_PATTERN = re.compile(r"HEAD@\{(\d+)\}: checkout: moving from \S+ to (\S+)")
 BRANCH_ISSUE_PATTERN = re.compile(r"#(\d+)")
@@ -48,6 +50,10 @@ WORK_BRANCH_PATTERN = re.compile(
     r"[/-][A-Za-z0-9]+-+#?([1-9]\d{0,3})-"
 )
 PULL_REQUEST_LIMIT = "500"
+LOGGED_TEST_PATTERN = re.compile(
+    r"^\s*test\s+#([1-9]\d{0,3})\s+(?=\d)(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?(?!\w)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,7 @@ class ActivityPoint:
     issue: str
     skill: str | None
     edited_paths: tuple
+    logged_test_hours: float = 0.0
 
 
 @dataclass
@@ -72,6 +79,7 @@ class SessionState:
 class IssueLookup:
     spec_to_issue: dict
     pull_request_to_issue: dict
+    subagent_spec_to_issue: dict
 
     def resolve(self, number):
         return self.pull_request_to_issue.get(number, number)
@@ -98,7 +106,7 @@ def iso_to_epoch(iso_text):
     return datetime.fromisoformat(iso_text.replace("Z", "+00:00")).timestamp()
 
 
-def read_spec_issue_numbers(repo_path):
+def read_spec_issue_numbers(repo_path, link_pattern):
     specs_dir = os.path.join(repo_path, SPECS_ISSUES_DIR)
     if not os.path.isdir(specs_dir):
         return {}
@@ -106,7 +114,7 @@ def read_spec_issue_numbers(repo_path):
     spec_to_issue = {}
     for entry in os.listdir(specs_dir):
         spec_name = entry.removesuffix(".md")
-        issue = issue_linked_in_spec(os.path.join(specs_dir, spec_name))
+        issue = issue_linked_in_spec(os.path.join(specs_dir, spec_name), link_pattern)
         if not issue:
             number_match = LEADING_NUMBER_PATTERN.match(spec_name)
             issue = number_match.group(1) if number_match else None
@@ -116,14 +124,14 @@ def read_spec_issue_numbers(repo_path):
     return spec_to_issue
 
 
-def issue_linked_in_spec(spec_path_without_extension):
+def issue_linked_in_spec(spec_path_without_extension, link_pattern):
     candidate_files = [spec_path_without_extension + ".md"]
     candidate_files += glob.glob(os.path.join(spec_path_without_extension, "*.md"))
     for file_path in candidate_files:
         if not os.path.isfile(file_path):
             continue
         with open(file_path, encoding="utf-8") as spec_file:
-            link_match = SPEC_ISSUE_LINK_PATTERN.search(spec_file.read())
+            link_match = link_pattern.search(spec_file.read())
         if link_match:
             return link_match.group(1) or link_match.group(2)
 
@@ -262,6 +270,16 @@ def current_issue(state, switches, timestamp):
     return branch_issue or state.issue or UNASSIGNED
 
 
+def parse_logged_test(prompt):
+    logged_test = LOGGED_TEST_PATTERN.match(prompt)
+    if not logged_test:
+        return None, 0.0
+
+    issue_number, hours_text, minutes_text = logged_test.groups()
+
+    return issue_number, float(hours_text or 0) + int(minutes_text or 0) / MINUTES_PER_HOUR
+
+
 def session_points(events, switches, issue_lookup):
     state = SessionState()
     points = []
@@ -270,14 +288,19 @@ def session_points(events, switches, issue_lookup):
         timestamp = iso_to_epoch(event["timestamp"])
         content = (event.get("message") or {}).get("content")
         edited_paths = ()
+        logged_test_hours = 0.0
         if event["type"] == "user" and isinstance(content, str):
             apply_user_prompt(state, content, timestamp, issue_lookup)
+            logged_test_issue, logged_test_hours = parse_logged_test(content)
+            if logged_test_hours:
+                state.link_issue(issue_lookup.resolve(logged_test_issue), timestamp)
         if event["type"] == "assistant" and isinstance(content, list):
             edited_paths = apply_tool_calls(state, content, timestamp, issue_lookup)
         is_first_signal = state.issue is not None and first_signal_index is None
         if is_first_signal:
             first_signal_index = len(points)
-        points.append(ActivityPoint(timestamp, current_issue(state, switches, timestamp), state.skill, edited_paths))
+        issue = current_issue(state, switches, timestamp)
+        points.append(ActivityPoint(timestamp, issue, state.skill, edited_paths, logged_test_hours))
 
     return assign_session_start_to_first_issue(points, first_signal_index)
 
@@ -292,15 +315,37 @@ def assign_session_start_to_first_issue(points, first_signal_index):
     return session_start + points[first_signal_index:]
 
 
-def subagent_points(events, parent_points):
+def issue_in_spec_name(spec_name, issue_lookup):
+    number_match = LEADING_NUMBER_PATTERN.match(spec_name)
+
+    linked_issue = issue_lookup.subagent_spec_to_issue.get(spec_name)
+
+    return linked_issue or (number_match.group(1) if number_match else None)
+
+
+def issue_in_subagent_prompt(events, issue_lookup):
+    prompt = next((event["message"]["content"] for event in events if event["type"] == "user"), "")
+    prompt_text = prompt if isinstance(prompt, str) else json.dumps(prompt, ensure_ascii=False)
+    first_spec = SPEC_PATH_PATTERN.search(prompt_text)
+    spec_issues = [issue_in_spec_name(first_spec.group(1), issue_lookup)] if first_spec else []
+    branch_issues = WORK_BRANCH_PATTERN.findall(prompt_text)
+    mentioned_issues = [issue_lookup.resolve(number) for number in ISSUE_MENTION_PATTERN.findall(prompt_text)]
+
+    candidate_issues = [*spec_issues, *branch_issues, *mentioned_issues]
+
+    return next((issue for issue in candidate_issues if issue), None)
+
+
+def subagent_points(events, parent_points, issue_lookup):
     if not events or not parent_points:
         return []
 
     start = iso_to_epoch(events[0]["timestamp"])
     parent_index = max(bisect.bisect_right([point.timestamp for point in parent_points], start) - 1, 0)
     parent = parent_points[parent_index]
+    issue = issue_in_subagent_prompt(events, issue_lookup) or parent.issue
 
-    return [ActivityPoint(iso_to_epoch(event["timestamp"]), parent.issue, parent.skill, ()) for event in events]
+    return [ActivityPoint(iso_to_epoch(event["timestamp"]), issue, parent.skill, ()) for event in events]
 
 
 def collect_points(repo_path, malformed_counter):
@@ -308,7 +353,11 @@ def collect_points(repo_path, malformed_counter):
     if not sources:
         sys.exit(f"No Claude Code transcripts found for {repo_path} under {TRANSCRIPTS_ROOT}")
 
-    issue_lookup = IssueLookup(read_spec_issue_numbers(repo_path), read_pull_request_issues(repo_path))
+    issue_lookup = IssueLookup(
+        read_spec_issue_numbers(repo_path, SPEC_ISSUE_LINK_PATTERN),
+        read_pull_request_issues(repo_path),
+        read_spec_issue_numbers(repo_path, SUBAGENT_SPEC_ISSUE_LINK_PATTERN),
+    )
     points_by_source = []
     for transcripts_dir, switches in sources:
         source_points = collect_dir_points(transcripts_dir, switches, issue_lookup, malformed_counter)
@@ -325,7 +374,7 @@ def collect_dir_points(transcripts_dir, switches, issue_lookup, malformed_counte
         all_points += points
         session_dir = session_file.removesuffix(".jsonl")
         for subagent_file in glob.glob(os.path.join(session_dir, "subagents", "*.jsonl")):
-            all_points += subagent_points(load_events(subagent_file, malformed_counter), points)
+            all_points += subagent_points(load_events(subagent_file, malformed_counter), points, issue_lookup)
 
     return all_points
 
@@ -358,6 +407,7 @@ def accumulate_hours(points_by_source, idle_seconds, since_epoch):
     hours = defaultdict(lambda: defaultdict(float))
     active_days = defaultdict(set)
     phase_by_point = classify_phases_in_time_order(points_by_source)
+    add_logged_test_hours(points_by_source, since_epoch, hours, active_days)
     for points in points_by_source:
         for point, next_point in zip(points, points[1:]):
             phase = phase_by_point[id(point)]
@@ -368,6 +418,21 @@ def accumulate_hours(points_by_source, idle_seconds, since_epoch):
             active_days[point.issue].add(datetime.fromtimestamp(point.timestamp).strftime(DATE_FORMAT))
 
     return hours, active_days
+
+
+def add_logged_test_hours(points_by_source, since_epoch, hours, active_days):
+    counted_logs = set()
+    for points in points_by_source:
+        for point in points:
+            log_key = (point.timestamp, point.issue)
+            has_logged_test = point.logged_test_hours > 0
+            is_before_range = point.timestamp < since_epoch
+            is_counted = log_key in counted_logs
+            if not has_logged_test or is_before_range or is_counted:
+                continue
+            counted_logs.add(log_key)
+            hours[point.issue]["test"] += point.logged_test_hours
+            active_days[point.issue].add(datetime.fromtimestamp(point.timestamp).strftime(DATE_FORMAT))
 
 
 def round_hours(value):
