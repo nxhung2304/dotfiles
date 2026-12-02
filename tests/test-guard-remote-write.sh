@@ -22,8 +22,12 @@ create_repo() {
 }
 
 blocked_repo="$rights_dir/blocked"
+whitelisted_repo="$rights_dir/rights_vn-office_management-mobile"
 personal_repo="$home_dir/Dev/personal/mine"
 create_repo "$blocked_repo"
+create_repo "$whitelisted_repo"
+git -C "$whitelisted_repo" worktree add -q "$rights_dir/rights_vn-office_management-mobile.feature-x" -b feature/y
+git -C "$blocked_repo" worktree add -q "$rights_dir/blocked.feature-x" -b feature/y
 create_repo "$personal_repo"
 
 bash_call() {
@@ -51,6 +55,12 @@ check "non-whitelisted push is blocked" "$blocked_exit_code" \
     "$(exit_code_of "$hook_script" "$(bash_call "$blocked_repo" "git push -u origin feature/x")")"
 check "non-whitelisted PR is blocked" "$blocked_exit_code" \
     "$(exit_code_of "$hook_script" "$(github_call create_pull_request '{"repo":"blocked"}')")"
+check "feature push from a worktree of a whitelisted project is allowed" "$allowed_exit_code" \
+    "$(exit_code_of "$hook_script" "$(bash_call "$rights_dir/rights_vn-office_management-mobile.feature-x" "git push -u origin feature/y")")"
+check "push from a worktree of a non-whitelisted project is blocked" "$blocked_exit_code" \
+    "$(exit_code_of "$hook_script" "$(bash_call "$rights_dir/blocked.feature-x" "git push -u origin feature/y")")"
+check "push to develop from a worktree of a whitelisted project is blocked" "$blocked_exit_code" \
+    "$(exit_code_of "$hook_script" "$(bash_call "$rights_dir/rights_vn-office_management-mobile.feature-x" "git push origin develop")")"
 check "reading a rights repo is allowed" "$allowed_exit_code" \
     "$(exit_code_of "$hook_script" "$(bash_call "$blocked_repo" "gh issue list")")"
 check "personal repo push to main is allowed" "$allowed_exit_code" \
