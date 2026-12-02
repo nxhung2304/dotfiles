@@ -23,6 +23,16 @@ backups/
 .config/herdr/sessions/
 .config/herdr/session-snapshots/
 .config/herdr/herdr.sock.agent
+.config/herdr-app/data/
+.config/herdr-app/telemetry/
+.config/herdr-app/update-notes-media/
+.config/herdr-app/update-notes.json
+.config/herdr-app/installed.json
+.config/herdr-app/seen.json
+.config/herdr-app/shared.json
+.config/herdr-app/view.json
+.config/herdr-app/window.json
+.config/rights-mobile/
 .config/ghostty/theme
 reset-trial-crossover.sh
 .config/gcloud/
@@ -33,3 +43,4 @@ docs/images/*.mov
 .config/karabiner/automatic_backups/
 .DS_Store
 .config/git/config-rights
+__pycache__/
