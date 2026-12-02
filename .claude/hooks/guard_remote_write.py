@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WHITELISTED_PROJECTS = []
+WHITELISTED_PROJECTS = ['rights_vn-office_management-mobile']
 
 RIGHTS_ROOT = Path.home() / "Dev" / "rights"
 PROTECTED_BRANCHES = {"main", "master", "develop"}
@@ -74,7 +74,15 @@ def find_rights_project_by_path(path):
     except ValueError:
         return None
 
-    return relative.parts[0] if relative.parts else None
+    if not relative.parts:
+        return None
+
+    folder_name = relative.parts[0]
+    main_folder_name = folder_name.split(".", 1)[0]
+    if main_folder_name != folder_name and (RIGHTS_ROOT / main_folder_name).is_dir():
+        return main_folder_name
+
+    return folder_name
 
 
 def find_rights_project_by_repo_name(repo_name):

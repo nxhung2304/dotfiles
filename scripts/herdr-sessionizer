@@ -24,6 +24,13 @@ open_workspace_rows() {
         | .[] | [.status, .id, .label, .cwd] | @tsv' <<<"$workspaces"
 }
 
+branch_suffix_for() {
+    local branch
+    branch=$(git -C "$1" branch --show-current 2>/dev/null) || return 0
+    [[ -n $branch ]] && printf '  \033[2m(%s)\033[0m' "$branch"
+    return 0
+}
+
 status_cell() {
     case $1 in
         blocked) printf '\033[31m◆ blocked\033[0m' ;;
@@ -45,7 +52,7 @@ build_menu() {
     open_paths_file=$(mktemp)
 
     while IFS=$'\t' read -r status workspace_id label cwd; do
-        printf '%s  %s\tws:%s\n' "$(status_cell "$status")" "$label" "$workspace_id"
+        printf '%s  %s%s\tws:%s\n' "$(status_cell "$status")" "$label" "$(branch_suffix_for "$cwd")" "$workspace_id"
         [[ -n $cwd ]] && echo "$cwd" >>"$open_paths_file"
     done < <(open_workspace_rows)
 
@@ -54,7 +61,7 @@ build_menu() {
         find "${project_roots[@]}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort
     } | awk 'NR == FNR { open[$0]; next } !($0 in open) && !seen[$0]++' "$open_paths_file" - |
         while IFS= read -r dir; do
-            printf '%s  %s\tdir:%s\n' "$(status_cell none)" "$(workspace_name_for "$dir")" "$dir"
+            printf '%s  %s%s\tdir:%s\n' "$(status_cell none)" "$(workspace_name_for "$dir")" "$(branch_suffix_for "$dir")" "$dir"
         done
 
     rm -f "$open_paths_file"

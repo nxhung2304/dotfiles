@@ -1,17 +1,17 @@
 import 'package:json_annotation/json_annotation.dart';
 
-part '{{snake}}_model.g.dart';
+part '{{snake}}.g.dart';
 
 @JsonSerializable(createJsonSchema: true, fieldRename: FieldRename.snake)
-class {{Pascal}}Model {
+class {{Pascal}} {
   final int id;
 
-  {{Pascal}}Model({required this.id});
+  {{Pascal}}({required this.id});
 
-  factory {{Pascal}}Model.fromJson(Map<String, dynamic> json) =>
-      _${{Pascal}}ModelFromJson(json);
+  factory {{Pascal}}.fromJson(Map<String, dynamic> json) =>
+      _${{Pascal}}FromJson(json);
 
-  Map<String, dynamic> toJson() => _${{Pascal}}ModelToJson(this);
+  Map<String, dynamic> toJson() => _${{Pascal}}ToJson(this);
 
-  static const jsonSchema = _${{Pascal}}ModelJsonSchema;
+  static const jsonSchema = _${{Pascal}}JsonSchema;
 }

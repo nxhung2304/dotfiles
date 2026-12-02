@@ -19,6 +19,52 @@ local function find_class_declaration(file_path, class_name)
 	return nil
 end
 
+local GENERATED_SYMBOL_SUFFIXES = { "FromJson", "ToJson", "JsonSchema" }
+
+local function edit_file_lines(path, transform_line)
+	local bufnr = vim.fn.bufadd(path)
+	vim.fn.bufload(bufnr)
+	local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+	local changed = false
+	for index, line in ipairs(lines) do
+		local new_line = transform_line(line)
+		if new_line ~= line then
+			lines[index] = new_line
+			changed = true
+		end
+	end
+	if not changed then
+		return
+	end
+	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+	vim.api.nvim_buf_call(bufnr, function()
+		vim.cmd("silent write")
+	end)
+end
+
+local function update_part_directive(path, old_basename, new_basename)
+	if old_basename == new_basename then
+		return
+	end
+	local pattern = "^(part%s+['\"])" .. vim.pesc(old_basename) .. "%.g%.dart(['\"])"
+	edit_file_lines(path, function(line)
+		return (line:gsub(pattern, function(prefix, quote)
+			return prefix .. new_basename .. ".g.dart" .. quote
+		end))
+	end)
+end
+
+local function update_generated_symbols(path, old_class, new_class)
+	edit_file_lines(path, function(line)
+		for _, suffix in ipairs(GENERATED_SYMBOL_SUFFIXES) do
+			line = line:gsub("_%$" .. vim.pesc(old_class) .. suffix, function()
+				return "_$" .. new_class .. suffix
+			end)
+		end
+		return line
+	end)
+end
+
 local SIDEBAR_FILETYPES = {
 	NvimTree = true,
 	["neo-tree"] = true,
@@ -41,14 +87,20 @@ function M.maybe_rename_class(destination, old_basename, new_basename, after)
 	after = after or function() end
 	local old_class = pascal_case(old_basename)
 	local new_class = pascal_case(new_basename)
-	if old_class == new_class then
+
+	local function finish()
+		update_part_directive(destination, old_basename, new_basename)
 		after()
+	end
+
+	if old_class == new_class then
+		finish()
 		return
 	end
 
 	local lnum, col = find_class_declaration(destination, old_class)
 	if not lnum then
-		after()
+		finish()
 		return
 	end
 
@@ -56,7 +108,7 @@ function M.maybe_rename_class(destination, old_basename, new_basename, after)
 		prompt = ("Rename class %s -> %s?"):format(old_class, new_class),
 	}, function(choice)
 		if choice ~= "Yes" then
-			after()
+			finish()
 			return
 		end
 
@@ -64,8 +116,18 @@ function M.maybe_rename_class(destination, old_basename, new_basename, after)
 		vim.api.nvim_win_set_cursor(0, { lnum, col })
 
 		local function do_rename()
-			vim.lsp.buf.rename(new_class)
-			after()
+			local client = vim.lsp.get_clients({ bufnr = 0, name = "dartls" })[1]
+			local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+			params.newName = new_class
+			client:request("textDocument/rename", params, function(err, result)
+				if err then
+					vim.notify(err.message or "dartls rename failed", vim.log.levels.WARN)
+				elseif result then
+					vim.lsp.util.apply_workspace_edit(result, client.offset_encoding)
+				end
+				update_generated_symbols(destination, old_class, new_class)
+				finish()
+			end)
 		end
 
 		if #vim.lsp.get_clients({ bufnr = 0, name = "dartls" }) > 0 then

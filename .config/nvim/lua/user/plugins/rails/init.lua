@@ -1,6 +1,7 @@
 local u = require("user.plugins.rails.utils")
 
 return {
+	--[==[
 	{
 		"tpope/vim-rails",
 		lazy = false,
@@ -136,4 +137,5 @@ return {
 			},
 		},
 	},
+	]==]
 }
