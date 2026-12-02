@@ -13,7 +13,7 @@ A local web board for `specs/issues` that shows which task needs the user, what 
 - Built in a cloud session with stub herdr and `gh`. On 2026-11-12 it was run against the real herdr and `gh` on the user's machine (mobile repo); results below.
 - Rebased onto `master` (adds `vibe-issue`). Local commits only, not pushed.
 - Code: `scripts/board/` (Node 22, stdlib only, no build). Start: `scripts/board/board` from a repo root inside a herdr pane → `http://127.0.0.1:4777`.
-- Tests: `bash tests/test-board.sh` (32 node tests, all pass).
+- Tests: `bash tests/test-board.sh` (67 node tests, all pass).
 
 ## Files
 | File | Does |
@@ -44,7 +44,7 @@ Also fixed: "Worktree chưa gắn task" lists only branches with a real issue nu
 - Sections are tables (columns: issue number, task, Claude, PR, action); the list/table switch is gone. Rows keep the "Chi tiết" fold, dependency fold and indent.
 - "chưa có phiên Claude" on an in-progress task with its own worktree is a button (`POST /api/resume`, `sessions.js`): it opens a Claude tab in that worktree with `herdr agent start ... -- --resume <id>`, picking the session whose transcript mentions the task's PR URL, else the newest session of that worktree, else a fresh Claude. Checked on the real mobile board with task 93: Claude opened with its previous conversation and the agent reports the same session id.
 - "Issue GitHub chưa có spec": tick issues (or "Chọn tất cả") then "Tạo spec (N)" opens one `[SPEC]` tab (`POST /api/create-spec`, id `issues:96,84`). One issue sends `/github-issues-to-md N owner/repo`; several send a plain instruction to run the skill once per issue (not yet run on real issues).
-- `board --lan` listens on all interfaces and accepts the machine's own IPs as Host. Anyone on the network can then start Claude tasks from the board, so use it on trusted networks only.
+- `board --lan` listens on all interfaces and accepts the machine's own IPs as Host. Since the 2026-11-18 review, every POST action (start, resume, clean-up, spec-save) is refused unless it comes from the machine running the board, so other devices on the LAN can only view.
 
 ## Open decisions
 - Run `node ~/dotfiles/scripts/board/migrate-specs.js <mobile repo> --write` on a feature branch of the mobile repo? Dry run is clean except `timesheet-api-permission-check` (free-text dependency, left for a hand edit). Waiting for the user.
@@ -52,4 +52,10 @@ Also fixed: "Worktree chưa gắn task" lists only branches with a real issue nu
 - Auto-run rows are tracked through `~/.ai-metrics/orchestrator/<run-id>.json` (`auto-runs.js`): a task with an active run and a live `[AUTO] <spec>` workspace is In progress, or Cần anh when the run status is `needs_you`. Checked against a real run (shape: `tasks[].spec/phase/status/worktree/branch/pr_url`); a finished or crashed run is ignored once its workspace is closed.
 
 ## Not done on purpose
-- Web chat, in-board diff viewer and comments, auto-commit/auto-PR, auto-start of dependents, `story.md` items on the board. Reasons in `investigate.md`.
+- Web chat, in-board diff viewer and comments, auto-commit/auto-PR, auto-start of dependents. Reasons in `investigate.md`. (`story.md` items without spec and auto clean-up of merged worktrees were added later.)
+
+## Review fixes (2026-11-18)
+- `Not approved`/`Unapproved` no longer count as approved; `Done` from the Status block ignores negations and the Review line (`specs.js`).
+- Draft PRs stay In progress (`columns.js`). `gh` lists read up to 1000 items and the board warns when a list is cut (`live-state.js`).
+- Auto clean-up skips when herdr is unreadable; a second auto-run of the same task is refused for 2 minutes; worktree details are cached 3 s; session lookup is async with a 50 MB transcript cap.
+- Not fixed: a spec copied into a worktree diverges from the one on main (needs a design decision); branch-to-spec matching by `-<slug>` suffix; multi-line prompts sent with `send-text` (unverified).
