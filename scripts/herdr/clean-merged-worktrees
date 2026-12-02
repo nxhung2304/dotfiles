@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+readonly LOG_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/clean-merged-worktrees.log"
+readonly WORKTREE_WORKSPACE_SCRIPT="$HOME/dotfiles/scripts/herdr/worktree-workspace"
+readonly LOCAL_TWEAKS_FILE=".worktree-local-tweaks"
+readonly FETCH_TIMEOUT_SECONDS=30
+
+log() {
+    mkdir -p "$(dirname "$LOG_FILE")"
+    echo "$(date '+%F %T') $*" >>"$LOG_FILE"
+}
+
+merged_pull_requests() {
+    gh pr list --state merged --limit 100 --json headRefName,headRefOid --jq '.[] | [.headRefName, .headRefOid] | @tsv'
+}
+
+worktree_entries() {
+    git worktree list --porcelain | awk '
+        /^worktree / { path = substr($0, 10) }
+        /^branch refs\/heads\// { print path "\t" substr($0, 19) }'
+}
+
+has_agent_inside() {
+    local path=$1
+    [[ -n ${HERDR_ENV:-} ]] || return 1
+    herdr pane list | jq -e --arg path "$path" \
+        '[.result.panes[] | select(.agent != null and (.cwd == $path or (.cwd | startswith($path + "/"))))] | length > 0' >/dev/null
+}
+
+local_tweak_paths() {
+    local path=$1
+    local tweaks_file="$path/$LOCAL_TWEAKS_FILE"
+    [[ -f $tweaks_file ]] || return 0
+    grep -v -E '^[[:space:]]*(#|$)' "$tweaks_file" || true
+}
+
+has_only_local_tweaks() {
+    local path=$1
+    local tweaks changed_path
+    tweaks=$(local_tweak_paths "$path")
+    while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        changed_path=${line:3}
+        [[ ${line:0:2} != '??' ]] || return 1
+        grep -qxF -- "$changed_path" <<<"$tweaks" || return 1
+    done < <(git -C "$path" status --porcelain)
+}
+
+is_safe_to_remove() {
+    local path=$1
+    [[ $PWD != "$path" && $PWD != "$path"/* ]] || return 1
+    has_only_local_tweaks "$path" || return 1
+    ! has_agent_inside "$path"
+}
+
+discard_local_tweaks() {
+    local path=$1
+    local tweak_path
+    while IFS= read -r tweak_path; do
+        [[ -n $tweak_path ]] || continue
+        git -C "$path" checkout -- "$tweak_path" 2>/dev/null || true
+    done < <(local_tweak_paths "$path")
+}
+
+remove_worktree() {
+    local path=$1
+    discard_local_tweaks "$path"
+    "$WORKTREE_WORKSPACE_SCRIPT" close "$path"
+    git worktree remove "$path"
+}
+
+delete_merged_local_branch() {
+    local branch=$1 merged_head=$2
+    [[ $(git rev-parse --verify -q "refs/heads/$branch") == "$merged_head" ]] || return 0
+    git branch -D "$branch" >/dev/null && log "deleted local branch $branch (tip matches the merged PR)"
+}
+
+update_default_branch() {
+    local main_path=$1
+    local branch
+    branch=$(git -C "$main_path" branch --show-current)
+    case $branch in
+        develop | master | main) ;;
+        *) return 0 ;;
+    esac
+    [[ -z $(git -C "$main_path" status --porcelain) ]] || return 0
+    timeout "$FETCH_TIMEOUT_SECONDS" git -C "$main_path" fetch -q origin "$branch" || return 0
+    if git -C "$main_path" merge -q --ff-only "origin/$branch" >/dev/null 2>&1; then
+        log "updated $branch in $main_path"
+    fi
+}
+
+main() {
+    local main_path merged path branch merged_head
+    command -v gh >/dev/null || exit 0
+    main_path=$(git worktree list --porcelain | awk '/^worktree / { print substr($0, 10); exit }') || exit 0
+    [[ -n $main_path ]] || exit 0
+    merged=$(merged_pull_requests) || exit 0
+
+    while IFS=$'\t' read -r path branch; do
+        [[ $path != "$main_path" ]] || continue
+        merged_head=$(awk -F'\t' -v branch="$branch" '$1 == branch { print $2; exit }' <<<"$merged")
+        [[ -n $merged_head ]] || continue
+        is_safe_to_remove "$path" || continue
+        if remove_worktree "$path"; then
+            log "removed $path (branch $branch, PR merged)"
+            delete_merged_local_branch "$branch" "$merged_head" || true
+        else
+            log "failed to remove $path"
+        fi
+    done < <(worktree_entries)
+
+    update_default_branch "$main_path" || true
+}
+
+main
