@@ -1,0 +1,26 @@
+{
+  "manifestVersion": 2,
+  "id": "project-sessionizer",
+  "name": "Sessionizer",
+  "version": "0.1.0",
+  "description": "Shortcut that opens a fuzzy picker of open workspaces and recent repos.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "terminal:send" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "open-sessionizer", "title": "Open project picker", "when": "workspace" }
+    ],
+    "keybindings": [
+      { "command": "open-sessionizer", "key": "Mod+Shift+F", "when": "workspace" }
+    ]
+  }
+}
