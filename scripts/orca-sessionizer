@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly PROJECT_ROOTS=("$HOME/Dev/personal" "$HOME/Dev/rights")
+readonly RECENT_REPO_LIMIT=30
+readonly PICKER_PROMPT='workspace> '
+readonly PICKER_HEADER='open workspaces first, then recent repos'
+readonly OPEN_MARK='●'
+readonly CLOSED_MARK='○'
+
+open_worktree_rows() {
+    orca worktree list --json | jq -r '
+        .result.worktrees[]
+        | select(.isArchived | not)
+        | [.path, .displayName]
+        | @tsv'
+}
+
+recent_repo_dirs() {
+    zoxide query -l | while IFS= read -r dir; do
+        [[ -e $dir/.git ]] && echo "$dir"
+    done | sed -n "1,${RECENT_REPO_LIMIT}p"
+}
+
+build_menu() {
+    local open_paths_file path name dir
+    open_paths_file=$(mktemp)
+
+    while IFS=$'\t' read -r path name; do
+        printf '%s  %s (%s)\t%s\n' "$OPEN_MARK" "$(basename "$path")" "$name" "$path"
+        echo "$path" >>"$open_paths_file"
+    done < <(open_worktree_rows)
+
+    {
+        recent_repo_dirs
+        find "${PROJECT_ROOTS[@]}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort
+    } | awk 'NR == FNR { open[$0]; next } !($0 in open) && !seen[$0]++' "$open_paths_file" - |
+        while IFS= read -r dir; do
+            printf '%s  %s\t%s\n' "$CLOSED_MARK" "$(basename "$dir")" "$dir"
+        done
+
+    rm -f "$open_paths_file"
+}
+
+is_open_in_orca() {
+    local directory=$1
+
+    open_worktree_rows | awk -F'\t' -v path="$directory" '$1 == path { found = 1 } END { exit !found }'
+}
+
+open_directory() {
+    local directory=$1
+
+    if ! is_open_in_orca "$directory"; then
+        orca repo add --path "$directory" >/dev/null
+    fi
+
+    zoxide add "$directory"
+    orca worktree activate --worktree "path:$directory" >/dev/null
+}
+
+main() {
+    if [[ $# -eq 1 ]]; then
+        open_directory "$1"
+
+        return 0
+    fi
+
+    local selection
+    selection=$(build_menu | fzf --ansi --delimiter=$'\t' --with-nth=1 --tiebreak=index \
+        --prompt="$PICKER_PROMPT" --header="$PICKER_HEADER") || return 0
+    [[ -n $selection ]] || return 0
+
+    open_directory "${selection##*$'\t'}"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    main "$@"
+fi
