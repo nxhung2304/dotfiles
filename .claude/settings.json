@@ -1,7 +1,19 @@
 {
+  "fileSuggestion": {
+    "type": "command",
+    "command": "~/.claude/file-suggestion.sh"
+  },
+  "cleanupPeriodDays": 90,
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "permissions": {
     "allow": [
-      "Read(~/.claude/code-rules/**)"
+      "Read(~/.claude/code-rules/**)",
+      "Bash(curl -s -X POST * http://127.0.0.1:4778/api/*)",
+      "EnterWorktree"
     ],
     "deny": [
       "mcp__claude_ai_Notion__notion-create-comment",
@@ -53,7 +65,7 @@
       "Bash(set)"
     ]
   },
-  "model": "sonnet",
+  "model": "opus",
   "hooks": {
     "Notification": [
       {
@@ -73,6 +85,11 @@
             "type": "command",
             "command": "bash ~/.claude/hooks/herdr-agent-state.sh session",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "~/dotfiles/scripts/herdr/clean-merged-worktrees >/dev/null 2>&1 || true",
+            "timeout": 60
           }
         ]
       }
@@ -114,18 +131,6 @@
         ]
       }
     ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash|mcp__.*[Gg]it[Hh]ub.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/hooks/guard_remote_write.py",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "*",
@@ -133,6 +138,16 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/hooks/ai_track.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/dotfiles/scripts/sync-specs-to-main-checkout >/dev/null 2>&1 || true",
+            "timeout": 10
           }
         ]
       }
@@ -144,6 +159,29 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/hooks/ai_track.py"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__claude_ai_Google_Sheets__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ~/.claude/hooks/google-sheets-guard.sh",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*[Gg]it[Hh]ub.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/guard_remote_write.py",
+            "timeout": 10
           }
         ]
       }
@@ -174,11 +212,11 @@
       }
     }
   },
+  "spinnerTipsEnabled": false,
   "effortLevel": "medium",
   "tui": "fullscreen",
   "autoMemoryEnabled": false,
   "theme": "custom:current",
-  "spinnerTipsEnabled": false,
   "agentPushNotifEnabled": true,
   "hasCompletedOnboarding": true,
   "sandboxing": {
@@ -202,14 +240,5 @@
         "description": "Ignore large build artifacts"
       }
     ]
-  },
-  "fileSuggestion": {
-    "type": "command",
-    "command": "~/.claude/file-suggestion.sh"
-  },
-  "attribution": {
-    "commit": "",
-    "pr": "",
-    "sessionUrl": false
   }
 }
