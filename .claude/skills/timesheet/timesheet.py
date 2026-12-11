@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 DEFAULT_IDLE_MINUTES = 30
+DEFAULT_TEST_GAP_MINUTES = 60
 SECONDS_PER_HOUR = 3600
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
@@ -50,6 +51,11 @@ WORK_BRANCH_PATTERN = re.compile(
     r"[/-][A-Za-z0-9]+-+#?([1-9]\d{0,3})-"
 )
 PULL_REQUEST_LIMIT = "500"
+TEST_REQUEST_PATTERN = re.compile(r"\b(?:test|testcases?)\b|kiểm tra|chạy thử", re.IGNORECASE)
+TEST_REPORT_PATTERN = re.compile(
+    r"\[Image #\d+\]|\b(?:pass(?:ed)?|fail(?:ed)?)\b|\bđạt\b|\blỗi\b|\bbug\b",
+    re.IGNORECASE,
+)
 LOGGED_TEST_PATTERN = re.compile(
     r"^\s*test\s+#([1-9]\d{0,3})\s+(?=\d)(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?(?!\w)",
     re.IGNORECASE,
@@ -63,6 +69,7 @@ class ActivityPoint:
     skill: str | None
     edited_paths: tuple
     logged_test_hours: float = 0.0
+    is_test_report: bool = False
 
 
 @dataclass
@@ -70,6 +77,7 @@ class SessionState:
     issue: str | None = None
     issue_signal_time: float = 0.0
     skill: str | None = None
+    last_assistant_asked_for_test: bool = False
 
     def link_issue(self, issue, timestamp):
         self.issue, self.issue_signal_time = issue, timestamp
@@ -91,6 +99,7 @@ def parse_arguments():
     parser.add_argument("--issue", action="append", default=[])
     parser.add_argument("--since", help="YYYY-MM-DD, local time")
     parser.add_argument("--idle-minutes", type=float, default=DEFAULT_IDLE_MINUTES)
+    parser.add_argument("--test-gap-minutes", type=float, default=DEFAULT_TEST_GAP_MINUTES)
     parser.add_argument("--json", action="store_true")
 
     return parser.parse_args()
@@ -280,6 +289,15 @@ def parse_logged_test(prompt):
     return issue_number, float(hours_text or 0) + int(minutes_text or 0) / MINUTES_PER_HOUR
 
 
+def message_text(content):
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+
+    return " ".join(block.get("text", "") for block in content if block.get("type") == "text")
+
+
 def session_points(events, switches, issue_lookup):
     state = SessionState()
     points = []
@@ -289,6 +307,9 @@ def session_points(events, switches, issue_lookup):
         content = (event.get("message") or {}).get("content")
         edited_paths = ()
         logged_test_hours = 0.0
+        is_test_report = False
+        if event["type"] == "user":
+            is_test_report = state.last_assistant_asked_for_test and bool(TEST_REPORT_PATTERN.search(message_text(content)))
         if event["type"] == "user" and isinstance(content, str):
             apply_user_prompt(state, content, timestamp, issue_lookup)
             logged_test_issue, logged_test_hours = parse_logged_test(content)
@@ -296,11 +317,12 @@ def session_points(events, switches, issue_lookup):
                 state.link_issue(issue_lookup.resolve(logged_test_issue), timestamp)
         if event["type"] == "assistant" and isinstance(content, list):
             edited_paths = apply_tool_calls(state, content, timestamp, issue_lookup)
+            state.last_assistant_asked_for_test = bool(TEST_REQUEST_PATTERN.search(message_text(content)))
         is_first_signal = state.issue is not None and first_signal_index is None
         if is_first_signal:
             first_signal_index = len(points)
         issue = current_issue(state, switches, timestamp)
-        points.append(ActivityPoint(timestamp, issue, state.skill, edited_paths, logged_test_hours))
+        points.append(ActivityPoint(timestamp, issue, state.skill, edited_paths, logged_test_hours, is_test_report))
 
     return assign_session_start_to_first_issue(points, first_signal_index)
 
@@ -403,7 +425,7 @@ def classify_phases_in_time_order(points_by_source):
     return {id(point): classify_phase(point, reviewed_issues, last_fix_phase) for point in all_points}
 
 
-def accumulate_hours(points_by_source, idle_seconds, since_epoch):
+def accumulate_hours(points_by_source, idle_seconds, test_gap_seconds, since_epoch):
     hours = defaultdict(lambda: defaultdict(float))
     active_days = defaultdict(set)
     phase_by_point = classify_phases_in_time_order(points_by_source)
@@ -412,7 +434,10 @@ def accumulate_hours(points_by_source, idle_seconds, since_epoch):
         for point, next_point in zip(points, points[1:]):
             phase = phase_by_point[id(point)]
             gap_seconds = next_point.timestamp - point.timestamp
-            if gap_seconds > idle_seconds or point.timestamp < since_epoch:
+            is_test_gap = next_point.is_test_report and not next_point.logged_test_hours and gap_seconds <= test_gap_seconds
+            if is_test_gap:
+                phase = "test"
+            if (gap_seconds > idle_seconds and not is_test_gap) or point.timestamp < since_epoch:
                 continue
             hours[point.issue][phase] += gap_seconds / SECONDS_PER_HOUR
             active_days[point.issue].add(datetime.fromtimestamp(point.timestamp).strftime(DATE_FORMAT))
@@ -475,7 +500,9 @@ def main():
     since_epoch = datetime.strptime(arguments.since, DATE_FORMAT).timestamp() if arguments.since else 0.0
     malformed_counter = defaultdict(int)
     points_by_source = collect_points(arguments.repo, malformed_counter)
-    hours, active_days = accumulate_hours(points_by_source, arguments.idle_minutes * SECONDS_PER_MINUTE, since_epoch)
+    idle_seconds = arguments.idle_minutes * SECONDS_PER_MINUTE
+    test_gap_seconds = arguments.test_gap_minutes * SECONDS_PER_MINUTE
+    hours, active_days = accumulate_hours(points_by_source, idle_seconds, test_gap_seconds, since_epoch)
     rows = build_rows(hours, active_days, set(arguments.issue))
     if malformed_counter:
         print(f"Skipped {sum(malformed_counter.values())} unreadable transcript lines", file=sys.stderr)

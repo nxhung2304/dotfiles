@@ -85,7 +85,7 @@ Classifying is not originating a finding — it only labels findings A/B/C alrea
 
 Classification from STEP 2.5 gates severity first; the source severity only applies to findings that pass the gate.
 
-0. A purely cosmetic finding that no lint/analyzer rule enforces (e.g. import order) → drop it; do not list it anywhere in the report.
+0. A purely cosmetic finding that no lint/analyzer rule and no written code rule (`~/.claude/code-rules/`, project `specs/code-rules/`) enforces (e.g. import order) → drop it; do not list it anywhere in the report. A finding that quotes a written code rule (e.g. magic number, blank line before return) is not cosmetic: keep it as SHOULD.
 1. `Decided by spec/leader` → not in the fix list; list it in the "Spec to review" section (STEP 4) as a question, not as a fix.
 2. `Out of scope — pre-existing` or `Already noted in PR` → not in the fix list and no severity; list it in the "Out of scope / no change needed" section.
 3. `Pending confirmation` → not in the fix list and no severity; list it in the "Pending confirmation" section (STEP 4).

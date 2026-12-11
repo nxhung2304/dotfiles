@@ -58,6 +58,7 @@ export PATH="$HOME/fvm/default/bin:$PATH"
 
 # mise
 export PATH="$HOME/.local/bin:$PATH"
+path=(${path:#*/.local/share/mise/*})
 eval "$(mise activate zsh)"
 
 # Android
@@ -144,6 +145,7 @@ export PGGSSENCMODE=disable
 
 # ALias
 alias n="nvim"
+alias h="herdr"
 alias v="nvim"
 alias c="clear"
 

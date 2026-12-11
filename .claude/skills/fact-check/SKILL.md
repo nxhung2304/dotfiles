@@ -38,6 +38,7 @@ Source quality, best first: running it yourself > the code itself > official doc
 - **Bác bỏ**: concrete evidence contradicts it.
 - **Đúng một phần**: true under some conditions or scope. State exactly which.
 - **Chưa xác minh được**: could not be checked or evidence is single-source or conflicting. Use it only after trying every source the step 2 table gives for that claim type (for outside behavior this includes fetching official docs), and name the sources tried. Then write it as a guess, with reasoning and a confidence level, and say what would settle it. Skip the fetch only when no outside source can exist (e.g. private deploy config) and say so.
+  - When a subagent reports a point as unverified, run at least one search of your own for that gap before reporting it or asking the user to check; if a permission check blocks the source, say so instead of handing the check to the user.
 
 ## 5. Answer format (Vietnamese, in chat)
 
