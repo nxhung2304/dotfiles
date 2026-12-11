@@ -3,4 +3,12 @@ set -euo pipefail
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-herdr server reload-config
+readonly SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly THEME_STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/theme/current"
+
+if [[ ! -s $THEME_STATE_FILE ]]; then
+    "${HERDR_BIN_PATH:-herdr}" server reload-config
+    exit 0
+fi
+
+"$SCRIPT_DIR/../theme-switch" "$(<"$THEME_STATE_FILE")"
