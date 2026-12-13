@@ -41,6 +41,14 @@ echo "\$1" >"$work_dir/opened"
 STUB
 chmod +x "$work_dir"/bin/* "$work_dir/home/.local/bin/scripts/open-or-focus-tab"
 
+run_in_tty() {
+    if [[ $(uname) == Darwin ]]; then
+        script -q /dev/null bash -c "$1" </dev/null
+    else
+        script -qec "$1" /dev/null </dev/null
+    fi
+}
+
 open_page() {
     local account=$1 page=$2 mode=${3:-tty}
     echo "$account" >"$work_dir/account"
@@ -49,7 +57,7 @@ open_page() {
     local command="PATH='$work_dir/bin:$PATH' HOME='$work_dir/home' bash '$script_path' $page"
     local exit_code=0
     if [[ $mode == tty ]]; then
-        script -qec "$command" /dev/null >/dev/null 2>&1 || exit_code=$?
+        run_in_tty "$command" >/dev/null 2>&1 || exit_code=$?
     else
         bash -c "$command" </dev/null >/dev/null 2>&1 || exit_code=$?
     fi

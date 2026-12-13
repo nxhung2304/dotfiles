@@ -5,6 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work_dir=$(mktemp -d)
+work_dir=$(cd "$work_dir" && pwd -P)
 trap 'rm -rf "$work_dir"' EXIT
 home_dir="$work_dir/home"
 current_repo="$home_dir/Dev/personal/mobile"

@@ -1,4 +1,6 @@
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+if [[ :$PATH: != *:/opt/homebrew/bin:* ]]; then
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
 
 if [[ -n ${HERDR_ACTIVE_PANE_ID:-} ]]; then
     export HERDR_PANE_ID=$HERDR_ACTIVE_PANE_ID
