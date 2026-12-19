@@ -1,13 +1,13 @@
 ---
 name: implement-finalize
-model: haiku
+model: sonnet
 allowed-tools: Skill, Read, Write, Edit, Bash(git *), Bash(mkdir *), mcp__claude_ai_Slack__*, Bash(cat:*), Bash(gh pr:*), Bash(gh auth:*), Bash(gh api:*)
 description: Commit, create the PR, mark the spec and story as merged, notify Slack.
 ---
 
 1. Commit (only add files that actually changed)
     - Run inside the worktree entered by the orchestrator. Never stage a `specs` symlink (check with `git ls-files -s specs` / `git status`); only real files
-    - Use the commit skill with ARGUMENTS `format=short footer=true auto=true`
+    - Use the commit skill with ARGUMENTS `format=short footer=false auto=true`
 
 2. Push the branch
     - `git push -u origin <branch-name>`

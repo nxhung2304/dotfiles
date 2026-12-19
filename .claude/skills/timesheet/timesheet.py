@@ -56,6 +56,12 @@ TEST_REPORT_PATTERN = re.compile(
     r"\[Image #\d+\]|\b(?:pass(?:ed)?|fail(?:ed)?)\b|\bđạt\b|\blỗi\b|\bbug\b",
     re.IGNORECASE,
 )
+TESTING_PROMPT_PATTERN = re.compile(
+    r"\btestcases?\b|\bcases?\s*\d|đang test|test tay|\[Image #\d+\]|\b(?:pass(?:ed)?|fail(?:ed)?)\b",
+    re.IGNORECASE,
+)
+AGENT_MESSAGE_MARKER = "<agent-message"
+REVIEW_FEEDBACK_PATTERN = re.compile(r"comment\.log|\breview\b", re.IGNORECASE)
 LOGGED_TEST_PATTERN = re.compile(
     r"^\s*test\s+#([1-9]\d{0,3})\s+(?=\d)(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?(?!\w)",
     re.IGNORECASE,
@@ -70,6 +76,7 @@ class ActivityPoint:
     edited_paths: tuple
     logged_test_hours: float = 0.0
     is_test_report: bool = False
+    is_testing: bool = False
 
 
 @dataclass
@@ -78,6 +85,7 @@ class SessionState:
     issue_signal_time: float = 0.0
     skill: str | None = None
     last_assistant_asked_for_test: bool = False
+    is_testing: bool = False
 
     def link_issue(self, issue, timestamp):
         self.issue, self.issue_signal_time = issue, timestamp
@@ -245,9 +253,22 @@ def apply_user_prompt(state, content, timestamp, issue_lookup):
     command_match = COMMAND_NAME_PATTERN.search(content)
     if command_match:
         state.skill = command_match.group(1)
+    state.is_testing = next_testing_state(content, state.is_testing, is_command=bool(command_match))
     mentions = ISSUE_MENTION_PATTERN.findall(content)
     if mentions:
         state.link_issue(issue_lookup.resolve(mentions[-1]), timestamp)
+
+
+def next_testing_state(content, is_testing, is_command):
+    if AGENT_MESSAGE_MARKER in content:
+        return is_testing
+    is_review_feedback = REVIEW_FEEDBACK_PATTERN.search(content) is not None
+    if is_command or is_review_feedback:
+        return False
+    if TESTING_PROMPT_PATTERN.search(content):
+        return True
+
+    return is_testing
 
 
 def apply_tool_calls(state, content, timestamp, issue_lookup):
@@ -258,6 +279,8 @@ def apply_tool_calls(state, content, timestamp, issue_lookup):
         tool_input = block.get("input", {})
         if block.get("name") == "Skill":
             state.skill = tool_input.get("skill", state.skill)
+            if state.skill in REVIEW_SKILLS:
+                state.is_testing = False
         if block.get("name") in ("Edit", "Write"):
             edited_paths.append(tool_input.get("file_path", ""))
         tool_input_text = json.dumps(tool_input, ensure_ascii=False)
@@ -322,7 +345,17 @@ def session_points(events, switches, issue_lookup):
         if is_first_signal:
             first_signal_index = len(points)
         issue = current_issue(state, switches, timestamp)
-        points.append(ActivityPoint(timestamp, issue, state.skill, edited_paths, logged_test_hours, is_test_report))
+        points.append(
+            ActivityPoint(
+                timestamp,
+                issue,
+                state.skill,
+                edited_paths,
+                logged_test_hours,
+                is_test_report,
+                state.is_testing,
+            )
+        )
 
     return assign_session_start_to_first_issue(points, first_signal_index)
 
@@ -367,7 +400,10 @@ def subagent_points(events, parent_points, issue_lookup):
     parent = parent_points[parent_index]
     issue = issue_in_subagent_prompt(events, issue_lookup) or parent.issue
 
-    return [ActivityPoint(iso_to_epoch(event["timestamp"]), issue, parent.skill, ()) for event in events]
+    return [
+        ActivityPoint(iso_to_epoch(event["timestamp"]), issue, parent.skill, (), is_testing=parent.is_testing)
+        for event in events
+    ]
 
 
 def collect_points(repo_path, malformed_counter):
@@ -405,6 +441,8 @@ def classify_phase(point, reviewed_issues, last_fix_phase):
     if point.skill in REVIEW_SKILLS:
         reviewed_issues.add(point.issue)
         return "review"
+    if point.is_testing:
+        return "test"
     if point.skill in PLAN_SKILLS:
         return "plan"
     if point.issue not in reviewed_issues:
