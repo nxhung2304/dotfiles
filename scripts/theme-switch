@@ -128,6 +128,116 @@ apply_fzf() {
     cp "$1/fzf" "$(dirname "$state_file")/fzf"
 }
 
+ghostty_required_setting_color() {
+    local color
+    color=$(ghostty_setting_color "$1" "$2")
+    [[ -n $color ]] || { echo "Missing $2 in $1" >&2; exit 1; }
+    printf '#%s' "$color"
+}
+
+ghostty_required_palette_color() {
+    local color
+    color=$(ghostty_palette_color "$1" "$2")
+    [[ -n $color ]] || { echo "Missing palette $2 in $1" >&2; exit 1; }
+    printf '#%s' "$color"
+}
+
+is_light_color() {
+    local hex=${1#\#}
+    (( (0x${hex:0:2} * 299 + 0x${hex:2:2} * 587 + 0x${hex:4:2} * 114) / 1000 > 128 ))
+}
+
+write_orca_app_theme() {
+    local ghostty_file=$1 output_file=$2 background foreground divider selection muted accent mode=dark
+    background=$(ghostty_required_setting_color "$ghostty_file" background)
+    foreground=$(ghostty_required_setting_color "$ghostty_file" foreground)
+    divider=$(ghostty_required_setting_color "$ghostty_file" split-divider-color)
+    selection=$(ghostty_required_setting_color "$ghostty_file" selection-background)
+    muted=$(ghostty_required_palette_color "$ghostty_file" 8)
+    accent=$(ghostty_required_palette_color "$ghostty_file" 4)
+    if is_light_color "$background"; then mode=light; fi
+    jq -n --arg mode "$mode" --arg background "$background" --arg foreground "$foreground" \
+        --arg divider "$divider" --arg selection "$selection" --arg muted "$muted" --arg accent "$accent" '{
+        schemaVersion: 1,
+        base: $mode,
+        tokens: {
+            "--background": $background, "--editor-surface": $background, "--card": $background,
+            "--popover": $background, "--muted": $background, "--sidebar": $background,
+            "--secondary": $selection, "--accent": $selection,
+            "--border": $divider, "--input": $divider, "--sidebar-border": $divider,
+            "--foreground": $foreground, "--popover-foreground": $foreground,
+            "--secondary-foreground": $foreground, "--accent-foreground": $foreground,
+            "--sidebar-foreground": $foreground,
+            "--muted-foreground": $muted,
+            "--primary": $accent, "--ring": $accent, "--primary-foreground": $background,
+            "--tab-bar": $background, "--tab-inactive": $background, "--tab-active": $selection, "--tab-inactive-foreground": $muted,
+            "--tab-active-foreground": $foreground, "--tab-active-indicator": $accent,
+            "--card-foreground": $foreground, "--editor-selection": $selection,
+            "--sidebar-accent": $selection, "--sidebar-accent-foreground": $foreground,
+            "--sidebar-primary": $accent, "--sidebar-primary-foreground": $background, "--sidebar-ring": $accent,
+            "--worktree-sidebar": $background, "--worktree-sidebar-foreground": $foreground,
+            "--worktree-sidebar-accent": $selection, "--worktree-sidebar-accent-foreground": $foreground,
+            "--worktree-sidebar-border": $divider, "--worktree-sidebar-ring": $accent,
+            "--worktree-sidebar-active": $selection, "--worktree-sidebar-active-border": $accent,
+            "--split-divider": $divider
+        }
+    }' > "$output_file"
+}
+
+write_orca_terminal_theme() {
+    local ghostty_file=$1 output_file=$2 background palette_index mode=dark
+    local -a palette=()
+    background=$(ghostty_required_setting_color "$ghostty_file" background)
+    for palette_index in $(seq 0 15); do
+        palette+=("$(ghostty_required_palette_color "$ghostty_file" "$palette_index")")
+    done
+    if is_light_color "$background"; then mode=light; fi
+    jq -n --arg mode "$mode" --arg background "$background" \
+        --arg foreground "$(ghostty_required_setting_color "$ghostty_file" foreground)" \
+        --arg cursor "$(ghostty_required_setting_color "$ghostty_file" cursor-color)" \
+        '["black","red","green","yellow","blue","magenta","cyan","white",
+          "brightBlack","brightRed","brightGreen","brightYellow","brightBlue","brightMagenta","brightCyan","brightWhite"] as $names
+        | {schemaVersion: 1, mode: $mode,
+           terminal: ({foreground: $foreground, background: $background, cursor: $cursor}
+                      + ([$names, $ARGS.positional] | transpose | map({(.[0]): .[1]}) | add))}' \
+        --args "${palette[@]}" > "$output_file"
+}
+
+write_orca_manifest() {
+    local plugin_dir=$1 folder theme_id
+    for folder in "$themes_dir"/*/; do
+        theme_id=$(basename "$folder")
+        printf '%s\t%s\n' "$theme_id" "$(theme_label "$theme_id")"
+    done | jq -R -s '
+        split("\n") | map(select(length > 0) | split("\t") | {id: .[0], title: .[1]}) as $entries
+        | {manifestVersion: 2, id: "dotfiles-themes", publisher: "dotfiles", name: "Dotfiles Themes",
+           version: "1.4.0", execution: "trusted-worker", main: "worker.mjs", pluginApi: 1,
+           description: "Themes generated from the dotfiles repo, applied when the dotfiles theme changes",
+           license: "MIT", engines: {orca: ">=1.4.251"},
+           contributes: {
+               commands: [{id: "apply-theme", title: "Apply dotfiles theme"}],
+               statusBarItems: [{id: "theme", text: "Theme", tooltip: "Apply the current dotfiles theme", command: "apply-theme"}],
+               themes: ($entries | map(. + {path: "themes/\(.id).json"})),
+               terminalThemes: ($entries | map(. + {path: "terminal/\(.id).json"}))
+           },
+           capabilities: [{kind: "appearance:write"}, {kind: "notifications:show"}]}' > "$plugin_dir/orca-plugin.json"
+}
+
+generate_orca_plugin() {
+    local plugin_dir folder theme_id
+    plugin_dir="$(dirname "$state_file")/orca-plugin"
+    rm -rf "$plugin_dir"
+    mkdir -p "$plugin_dir/themes" "$plugin_dir/terminal"
+    for folder in "$themes_dir"/*/; do
+        theme_id=$(basename "$folder")
+        write_orca_app_theme "$folder/ghostty" "$plugin_dir/themes/$theme_id.json"
+        write_orca_terminal_theme "$folder/ghostty" "$plugin_dir/terminal/$theme_id.json"
+    done
+    write_orca_manifest "$plugin_dir"
+    cp "$dotfiles_dir/scripts/orca-theme-worker.mjs" "$plugin_dir/worker.mjs"
+    printf '%s\n' "$plugin_dir"
+}
+
 apply_theme() {
     local theme_id=$1 folder="$themes_dir/$1"
     if [[ ! -f $folder/theme.conf ]]; then
@@ -153,6 +263,9 @@ case ${1:-} in
         ;;
     --preview)
         print_preview "$2"
+        ;;
+    --orca-plugin)
+        generate_orca_plugin
         ;;
     "")
         theme_before_picker=$(current_theme)
