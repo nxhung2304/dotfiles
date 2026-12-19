@@ -73,4 +73,21 @@ check "deletes the local branch of a removed worktree" "" "$(git_in "$main_dir" 
 check "keeps the local branch of a kept worktree" "1" "$(git_in "$main_dir" branch --list feature/dirty | wc -l | tr -d ' ')"
 check "pulls the new default branch commit into the main checkout" "file" "$(describe_path "$main_dir/new-on-develop.txt")"
 
+add_branch_worktree orcaopen
+add_branch_worktree orcafailing
+printf 'feature/orcaopen\t%s\nfeature/orcafailing\t%s\n' "$(tip_of orcaopen)" "$(tip_of orcafailing)" >"$merged_prs_file"
+printf '#!/usr/bin/env bash\necho "{\\"result\\":{\\"terminals\\":[{\\"worktreePath\\":\\"$ORCA_OPEN_PATH\\"}]}}"\n' >"$stub_bin/orca"
+chmod +x "$stub_bin/orca"
+(cd "$main_dir" && HOME="$home_dir" PATH="$stub_bin:$PATH" XDG_STATE_HOME="$work_dir/state" \
+    ORCA_TERMINAL_HANDLE=term_own ORCA_OPEN_PATH="$(cd -P "$work_dir/app.orcaopen" && pwd)" bash "$cleanup_script")
+check "keeps a merged worktree that has an orca terminal open" "dir" "$(describe_path "$work_dir/app.orcaopen")"
+check "removes a merged worktree with no orca terminal" "missing" "$(describe_path "$work_dir/app.orcafailing")"
+
+add_branch_worktree orcaunreadable
+printf 'feature/orcaunreadable\t%s\n' "$(tip_of orcaunreadable)" >"$merged_prs_file"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$stub_bin/orca"
+(cd "$main_dir" && HOME="$home_dir" PATH="$stub_bin:$PATH" XDG_STATE_HOME="$work_dir/state" \
+    ORCA_TERMINAL_HANDLE=term_own bash "$cleanup_script")
+check "keeps a merged worktree when the orca terminal list cannot be read" "dir" "$(describe_path "$work_dir/app.orcaunreadable")"
+
 finish_tests

@@ -9,7 +9,33 @@ readonly MAX_SEARCHABLE_CHARS=4000
 readonly MAX_FLUTTER_LABEL_CHARS=90
 readonly COPY_CONFIRMATION_SECONDS=1
 
-target_pane_id=${HERDR_PANE_ID:-$(herdr pane current | jq -r '.result.pane.pane_id')}
+readonly ORCA_CLI=${ORCA_CLI_COMMAND:-orca}
+
+use_orca_terminal() {
+    [[ -n ${ORCA_TERMINAL_HANDLE:-} && -z ${HERDR_ACTIVE_PANE_ID:-} ]]
+}
+
+pick_orca_terminal() {
+    "$ORCA_CLI" terminal list --json | jq -r --arg own_handle "$ORCA_TERMINAL_HANDLE" '
+        .result.terminals[]
+        | select(.handle != $own_handle)
+        | [.handle, (.worktreePath | split("/") | last), .title, (.preview | gsub("\n"; " ") | .[0:80])]
+        | @tsv' | pick "terminal" --delimiter $'\t' --with-nth 2.. | cut -f1
+}
+
+read_target_output() {
+    if use_orca_terminal; then
+        "$ORCA_CLI" terminal read --terminal "$target_terminal_handle" --limit "$MAX_LINES" --json | jq -r '.result.terminal.tail[]'
+    else
+        herdr pane read "$target_pane_id" --source recent-unwrapped --lines "$MAX_LINES"
+    fi
+}
+
+if use_orca_terminal; then
+    target_terminal_handle=$(pick_orca_terminal) || exit 0
+else
+    target_pane_id=${HERDR_PANE_ID:-$(herdr pane current | jq -r '.result.pane.pane_id')}
+fi
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -114,7 +140,7 @@ view_binding() {
 }
 
 pane_snapshot="$work_dir/pane.txt"
-if ! herdr pane read "$target_pane_id" --source recent-unwrapped --lines "$MAX_LINES" > "$pane_snapshot"; then
+if ! read_target_output > "$pane_snapshot"; then
     pause_on_failure
     exit 1
 fi

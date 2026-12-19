@@ -30,6 +30,15 @@ has_agent_inside() {
         '[.result.panes[] | select(.agent != null and (.cwd == $path or (.cwd | startswith($path + "/"))))] | length > 0' >/dev/null
 }
 
+has_orca_terminal_inside() {
+    local path=$1
+    local terminals
+    [[ -n ${ORCA_TERMINAL_HANDLE:-} ]] || return 1
+    terminals=$("${ORCA_CLI_COMMAND:-orca}" terminal list --json) || return 0
+    jq -e --arg path "$path" \
+        '[.result.terminals[] | select(.worktreePath == $path)] | length > 0' <<<"$terminals" >/dev/null
+}
+
 local_tweak_paths() {
     local path=$1
     local tweaks_file="$path/$LOCAL_TWEAKS_FILE"
@@ -53,7 +62,8 @@ is_safe_to_remove() {
     local path=$1
     [[ $PWD != "$path" && $PWD != "$path"/* ]] || return 1
     has_only_local_tweaks "$path" || return 1
-    ! has_agent_inside "$path"
+    ! has_agent_inside "$path" || return 1
+    ! has_orca_terminal_inside "$path"
 }
 
 discard_local_tweaks() {
