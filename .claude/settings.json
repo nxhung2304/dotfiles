@@ -13,7 +13,9 @@
     "allow": [
       "Read(~/.claude/code-rules/**)",
       "Bash(curl -s -X POST * http://127.0.0.1:4778/api/*)",
-      "EnterWorktree"
+      "EnterWorktree",
+      "Bash(git worktree add *)",
+      "Bash(git worktree list*)"
     ],
     "deny": [
       "mcp__claude_ai_Notion__notion-create-comment",
