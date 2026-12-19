@@ -69,6 +69,32 @@ apply_ghostty() {
     ps -axo pid=,command= | awk '$2 ~ /Ghostty\.app\/Contents\/MacOS\/ghostty$/ { print $1 }' | xargs kill -USR2 2>/dev/null || true
 }
 
+wezterm_palette_list() {
+    local ghostty_file=$1 first_index=$2 last_index=$3 index
+    for index in $(seq "$first_index" "$last_index"); do
+        printf '"#%s", ' "$(ghostty_palette_color "$ghostty_file" "$index")"
+    done
+}
+
+apply_wezterm() {
+    local ghostty_file="$1/ghostty" wezterm_theme_dir
+    wezterm_theme_dir=$(dirname "$state_file")
+    mkdir -p "$wezterm_theme_dir"
+    cat > "$wezterm_theme_dir/wezterm.lua" <<LUA
+return {
+    foreground = "#$(ghostty_setting_color "$ghostty_file" foreground)",
+    background = "#$(ghostty_setting_color "$ghostty_file" background)",
+    cursor_bg = "#$(ghostty_setting_color "$ghostty_file" cursor-color)",
+    cursor_fg = "#$(ghostty_setting_color "$ghostty_file" background)",
+    cursor_border = "#$(ghostty_setting_color "$ghostty_file" cursor-color)",
+    selection_bg = "#$(ghostty_setting_color "$ghostty_file" selection-background)",
+    selection_fg = "#$(ghostty_setting_color "$ghostty_file" selection-foreground)",
+    ansi = { $(wezterm_palette_list "$ghostty_file" 0 7)},
+    brights = { $(wezterm_palette_list "$ghostty_file" 8 15)},
+}
+LUA
+}
+
 apply_herdr() {
     local config="$HOME/.config/herdr/config.toml" config_without_custom_colors
     [[ -f $config ]] || return 0
@@ -111,6 +137,7 @@ apply_theme() {
 
 
     apply_ghostty "$folder"
+    apply_wezterm "$folder"
     apply_herdr "$folder"
     apply_claude "$folder"
     apply_nvim "$(theme_setting "$theme_id" nvim_colorscheme)" "$(theme_setting "$theme_id" nvim_globals)"

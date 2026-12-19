@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Setup Terminal & UI: Herdr
+# Setup Terminal & UI: Herdr, WezTerm
 
 remove_tmux_leftovers() {
     local leftover_link
@@ -28,25 +28,24 @@ remove_tmux_leftovers() {
 }
 
 remove_old_terminal_leftovers() {
-    local leftover_link
-    for leftover_link in "$HOME/.config/wezterm" "$HOME/.config/alacritty"; do
-        if [ -L "$leftover_link" ]; then
-            rm "$leftover_link"
-            log_info "Removed old terminal link $leftover_link"
-        fi
-    done
+    local leftover_link="$HOME/.config/alacritty"
+    if [ -L "$leftover_link" ]; then
+        rm "$leftover_link"
+        log_info "Removed old terminal link $leftover_link"
+    fi
+}
 
+install_wezterm() {
     if ! command -v brew &>/dev/null; then
         return
     fi
 
-    if ! brew list --cask wezterm &>/dev/null; then
+    if brew list --cask wezterm &>/dev/null; then
         return
     fi
 
-    if ask "Uninstall WezTerm with Homebrew?"; then
-        brew uninstall --cask wezterm
-    fi
+    log_info "Installing WezTerm..."
+    brew install --cask wezterm
 }
 
 install_terminal() {
@@ -57,6 +56,7 @@ install_terminal() {
 
     remove_tmux_leftovers
     remove_old_terminal_leftovers
+    install_wezterm
 
     "$DOTFILES_DIR/scripts/theme-switch" gruvbox
 
