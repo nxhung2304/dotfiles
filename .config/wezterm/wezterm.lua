@@ -5,6 +5,7 @@ local FILE_LINK_SCHEME = "file-open://"
 local FILE_PATH_PATTERN = [[(?:[\w.~@+-]*/)+[\w.@+-]+(?::\d+(?::\d+)?)?|[\w@+-][\w.@+-]*\.\w+:\d+(?::\d+)?]]
 local EDITOR_SHELL = "/opt/homebrew/bin/zsh"
 local HERDR_EXECUTABLE = "/opt/homebrew/bin/herdr"
+local FALLBACK_BACKGROUND = "#1e1e1e"
 local THEME_FILE = (os.getenv("XDG_STATE_HOME") or (wezterm.home_dir .. "/.local/state")) .. "/theme/wezterm.lua"
 
 local config = wezterm.config_builder()
@@ -12,16 +13,33 @@ local config = wezterm.config_builder()
 config.font = wezterm.font_with_fallback({ "Maple Mono NF", "JetBrains Mono" })
 config.font_size = 15
 config.line_height = 1.15
-config.hide_tab_bar_if_only_one_tab = true
 config.use_resize_increments = true
-config.window_decorations = "TITLE|RESIZE"
+config.window_decorations = "INTEGRATED_BUTTONS|RESIZE"
+config.hide_tab_bar_if_only_one_tab = false
+config.use_fancy_tab_bar = true
+config.show_new_tab_button_in_tab_bar = false
 config.bypass_mouse_reporting_modifiers = "SUPER"
 
 wezterm.add_to_config_reload_watch_list(THEME_FILE)
 local theme_loaded, theme_colors = pcall(dofile, THEME_FILE)
+local titlebar_background = FALLBACK_BACKGROUND
 if theme_loaded then
 	config.colors = theme_colors
+	titlebar_background = theme_colors.background
 end
+config.colors = config.colors or {}
+config.colors.tab_bar = {
+	background = titlebar_background,
+	active_tab = { bg_color = titlebar_background, fg_color = titlebar_background },
+	inactive_tab = { bg_color = titlebar_background, fg_color = titlebar_background },
+	inactive_tab_hover = { bg_color = titlebar_background, fg_color = titlebar_background },
+	new_tab = { bg_color = titlebar_background, fg_color = titlebar_background },
+	new_tab_hover = { bg_color = titlebar_background, fg_color = titlebar_background },
+}
+config.window_frame = {
+	active_titlebar_bg = titlebar_background,
+	inactive_titlebar_bg = titlebar_background,
+}
 
 config.hyperlink_rules = wezterm.default_hyperlink_rules()
 table.insert(config.hyperlink_rules, {
@@ -158,6 +176,10 @@ wezterm.on("open-uri", function(window, pane, uri)
 		end
 	end
 	return false
+end)
+
+wezterm.on("format-tab-title", function()
+	return " "
 end)
 
 wezterm.on("format-window-title", function()
