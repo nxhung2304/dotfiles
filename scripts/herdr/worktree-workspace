@@ -18,10 +18,16 @@ workspace_ids_under_path() {
 worktree_label() {
     local worktree_path=$1
     local repo_root=$2
-    local worktree_name
+    local branch_name
 
+    branch_name=$(git -C "$worktree_path" branch --show-current)
+    if [[ -n $branch_name ]]; then
+        echo "$branch_name"
+        return
+    fi
+    local worktree_name
     worktree_name=$(basename "$worktree_path")
-    echo "[WT] ${worktree_name#"$(basename "$repo_root")."}"
+    echo "${worktree_name#"$(basename "$repo_root")."}"
 }
 
 is_default_branch() {

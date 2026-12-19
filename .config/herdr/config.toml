@@ -107,8 +107,8 @@ description = "sessionizer"
 [[keys.command]]
 key = "ctrl+\\"
 type = "popup"
-width = "80%"
-height = "70%"
+width = "100%"
+height = "100%"
 command = "~/dotfiles/scripts/herdr/floating-terminal"
 description = "floating terminal for quick tasks"
 
