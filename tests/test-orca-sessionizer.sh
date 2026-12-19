@@ -30,4 +30,8 @@ check "unknown project is added then activated" \
     "repo add --path $work_dir/new-project;worktree activate --worktree path:$work_dir/new-project;" \
     "$(orca_calls_after_opening "$work_dir/new-project")"
 
+mkdir -p "$work_dir/home/Dev/personal" "$work_dir/home/Dev/rights"
+list_output=$(PATH="$work_dir/bin:$PATH" HOME="$work_dir/home" bash "$repo_dir/scripts/orca-sessionizer" --list)
+check "list shows the open worktree with its path" "$(printf '●  open-project (main)\t%s' "$work_dir/open-project")" "$list_output"
+
 finish_tests

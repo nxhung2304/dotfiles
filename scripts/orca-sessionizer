@@ -60,6 +60,12 @@ open_directory() {
 }
 
 main() {
+    if [[ ${1:-} == --list ]]; then
+        build_menu
+
+        return 0
+    fi
+
     if [[ $# -eq 1 ]]; then
         open_directory "$1"
 
