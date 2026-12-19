@@ -3,7 +3,7 @@ title = " "
 # Font configuration
 font-family = Maple Mono NF
 font-family = JetBrains Mono
-font-size = 14.5
+font-size = 15
 
 # Line height (spacing between lines)
 adjust-cell-height = 15%
