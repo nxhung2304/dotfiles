@@ -66,7 +66,7 @@ print_preview() {
 apply_ghostty() {
     mkdir -p "$HOME/.config/ghostty"
     cp "$1/ghostty" "$HOME/.config/ghostty/theme"
-    pkill -USR2 -x ghostty 2>/dev/null || true
+    ps -axo pid=,command= | awk '$2 ~ /Ghostty\.app\/Contents\/MacOS\/ghostty$/ { print $1 }' | xargs kill -USR2 2>/dev/null || true
 }
 
 apply_herdr() {
