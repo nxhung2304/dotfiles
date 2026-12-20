@@ -16,7 +16,7 @@ description: Commit, create the PR, mark the spec and story as merged, notify Sl
     - Select GitHub account first: if the project `CLAUDE.md` has `github-account: <user>` and `gh api user -q .login` differs → `gh auth switch --hostname github.com --user <user>`
     - `gh pr create --draft --base <base-branch> --head <branch-name> --title "<title>" --body "<body>"` — base is `base_branch` returned by prepare
     - `pr_url` = the URL printed by `gh pr create`
-    - Title: [title]
+    - Title: the title printed by `pr-desc` (format `[Type] Subject`, e.g. `[Docs] Add issue specs for every story task`)
     - Body: invoke the `pr-desc` skill (after push, before `gh pr create`) and use its printed content, then append:
 ```
 

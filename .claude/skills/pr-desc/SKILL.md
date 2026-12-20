@@ -78,7 +78,11 @@ closes #[issue number]
 
 (The template above is the Vietnamese default — translate the headers and content to the requested language when one is given.)
 
-5. Print the content for the user in a code block, and also write it to a file in the scratchpad and give a `pbcopy < <path>` command. Do not run `gh pr create` or `gh pr edit` yourself. Below the code block, list every placeholder the user must fill in and every related issue suggested for `closes`.
+4b. Write the PR title (new PR only, skip in update mode):
+   - Format: `[Type] Subject` — Type is the capitalised change type (Feature, Fix, Docs, Refactor, Chore, Test, Perf, Style); Subject is the commit-style subject without the `type(scope):` prefix, in English, imperative
+   - If at least 3 PRs from step 3 share another title format, follow that format instead
+
+5. Print the title on its own line above the code block, then the content in a code block, and also write the content to a file in the scratchpad and give a `pbcopy < <path>` command. Do not run `gh pr create` or `gh pr edit` yourself. Below the code block, list every placeholder the user must fill in and every related issue suggested for `closes`.
 
 **Rules:**
 - Prioritize BREVITY — a leader/reviewer should understand what was done within 10-15 seconds of reading
