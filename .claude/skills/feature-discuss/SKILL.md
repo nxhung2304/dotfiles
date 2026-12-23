@@ -7,7 +7,7 @@ description: Interactive technical design discussion for a feature, improvement,
 
 # Feature Discuss
 
-Three modes: **discuss** (default, read-only), **save** (persist the discussion, no issue number needed), and **finalize** (write the pipeline spec file, needs an issue number).
+This is the **Plan** half of a feature: the user decides from diagrams, Claude writes the code later. Three modes: **discuss** (default), **save** (persist the discussion, no issue number needed), and **finalize** (write the pipeline spec file, needs an issue number).
 
 ## Discuss mode
 
@@ -25,10 +25,16 @@ Triggered by `/feature-discuss <feature-name>`, or whenever the user wants to th
    - Each answered round reshapes the tree: recompute the frontier and ask the next round.
    - Finding facts is your job, never the user's: answer from the codebase whatever it can answer. Decisions are the user's: put each to them and wait.
    - The discussion is done when the frontier is empty (every branch visited, nothing silently assumed). Don't move to save or finalize until the user confirms you share the same understanding.
-3. When multiple viable approaches exist, lay out 2-3 options with trade-offs and give a clear recommendation. This is open-ended architectural judgment; the structured completeness checklist runs later, before finalize.
+3. When a real choice exists, put it in a plan file instead of describing it in chat. Read `~/.claude/skills/issue-docs/plan-format.md` first: it defines what counts as a real choice, the diagrams and the sections.
+   - Write `specs/issues/<slug>/implement.md` (reuse the existing folder for this work if there is one) with Overview and Questions, all open real choices of this round together. Use the same `Q<n>` numbers in chat.
+   - Run the `risk-issue` skill on that file, then draw the risks it returns into the Risks section.
+   - In chat give only the file path, one line per question with the recommended option, and how to open it: Markdown Preview, Cmd+Shift+V in Orca. Then wait.
+   - The user answers in chat ("Q1 A") or with notes on the preview. Update the file as plan-format.md says, then ask the next round if answers opened new choices.
+   - No real choice: give the short plan in chat and write no file.
+   - The structured completeness checklist runs later, before finalize.
 4. Push back when an assumption looks wrong instead of just agreeing. Iterate conversationally as long as needed.
 
-**Never create or edit anything under `specs/`** in this mode (including `specs/issues/`, `specs/story.md`, `specs/Roadmap.md`) — exploration only.
+In this mode the plan file from step 3 is the **only** thing you may create or edit under `specs/`. Never touch `specs/story.md`, `specs/Roadmap.md` or a pipeline spec file.
 
 ## Save mode
 
@@ -36,7 +42,7 @@ Enter on an explicit save request: "lưu lại", "ghi vào specs", "save this", 
 
 1. Invoke the `issue-docs` skill and hand it what the discussion produced:
    - **investigate.md** ← current state found in the code (Confirmed/Unconfirmed, with file:line), constraints, options considered and why each was kept or dropped, open questions.
-   - **implement.md** ← the chosen approach as steps, order, dependencies, risks — only if one was chosen.
+   - **implement.md** ← the plan. Already there when discuss mode wrote it: only bring it up to date. Otherwise write it only if an approach was chosen.
    - **testcases.md** ← test cases, only if discussed.
    - **report.md** ← the leader-facing report/estimate, only if one was finalized in the conversation.
 2. `issue-docs` picks the folder (`specs/issues/<slug>/` when there's no number yet), creates only the files needed, and reuses existing ones.
@@ -49,6 +55,8 @@ Enter this only on an **explicit** finalize signal:
 - an unambiguous sentence naming both the decision and an issue number (e.g. "chốt phương án này, issue #12")
 
 A soft "ok sounds good" / "được đó" mid-discussion is NOT a finalize signal — keep discussing. If the signal is ambiguous, confirm first: "Bạn có chắc muốn chốt và ghi vào `specs/issues/<number>-<slug>.md`?" — don't write until confirmed.
+
+If the plan file still has an open question (a `:::ask` box), don't finalize: name the open questions and ask for the answers first.
 
 ### Completeness checklist (run before writing anything)
 
@@ -86,10 +94,11 @@ The answers feed the spec written below: every decision with its rationale → `
 3. **File doesn't exist** — create it following this project's existing issue format (check a recent file under `specs/issues/` for exact section order): `Status`, `Metadata`, `Description`, `Acceptance Criteria`, `Implementation Checklist`, plus `User Flow`/`Wireframe` (UI features) or `Flow Diagram` (non-UI), and `Key Decisions`. Fill in what the discussion actually produced; leave `Acceptance Criteria`/`Implementation Checklist` skeletal if the discussion didn't cover that depth — `generate-issues` owns fleshing those out.
 4. **File exists** — don't overwrite wholesale. Update only the sections the discussion resolved (e.g. rewrite a paragraph in `Description`, add/replace a bullet in `Key Decisions`) in place. Never touch unrelated sections.
 5. Append one line to a `## Decision Log` section at the bottom (create it if missing): `<date>: <one-line decision> — see <section> above`. Never edit or remove prior entries in this log.
-6. **A saved folder exists** for this work (from save mode, e.g. `specs/issues/<slug>/`):
+6. **A saved folder exists** for this work (from discuss or save mode, e.g. `specs/issues/<slug>/`):
    - Rename it to `specs/issues/<number>-<slug>/`.
    - Add a link to the folder in the spec file (under `Key Decisions` or a `Related` line), and invoke `issue-docs` to link the folder's files back to the spec file as the original issue.
-   - Keep the spec file to what to build; leave findings and rejected options in the folder and link to them instead of copying.
+   - Keep the spec file to what to build; leave findings, diagrams, risks and rejected options in the folder and link to them instead of copying.
+   - In the plan file, replace Steps with a link to the spec's `Implementation Checklist`.
 7. Report back: file created or updated, which sections changed, and whether a saved folder was renamed and linked.
 
 ## Boundaries
