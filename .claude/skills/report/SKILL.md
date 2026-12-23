@@ -130,6 +130,8 @@ Read it as the recipient and fix whatever triggers one of these questions:
 - "Chắc chưa?" — a claim not verified → verify it or mark it as a guess.
 - Any file name, function name, or count the reader doesn't need → remove.
 - Length doesn't match scope → shorten a small one, add what's missing to a large one.
+- "Ví dụ này liên quan gì?" — for each statement that has an example, read the two alone, without the rest of the message. The example must show exactly what the statement claims: same condition (when, who), same cause, same result. If it shows something else, rewrite the statement around the one point that matters, then the example. Add what should have happened when the reader can't see why the result is wrong. Skip for statements with no example.
+- When the user flags one line as unclear or mismatched, check every other line for the same problem and fix them all in the same reply. This also applies to wording the user wrote: point out the unclear line instead of keeping it silently.
 
 ## Shape examples
 
