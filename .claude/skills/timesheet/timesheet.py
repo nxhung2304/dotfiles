@@ -61,6 +61,7 @@ TESTING_PROMPT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 AGENT_MESSAGE_MARKER = "<agent-message"
+AUTOMATED_MESSAGE_PREFIXES = ("<task-notification>", "<system-reminder>")
 REVIEW_FEEDBACK_PATTERN = re.compile(r"comment\.log|\breview\b", re.IGNORECASE)
 LOGGED_TEST_PATTERN = re.compile(
     r"^\s*test\s+#([1-9]\d{0,3})\s+(?=\d)(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?(?!\w)",
@@ -259,8 +260,12 @@ def apply_user_prompt(state, content, timestamp, issue_lookup):
         state.link_issue(issue_lookup.resolve(mentions[-1]), timestamp)
 
 
+def is_automated_message(content):
+    return AGENT_MESSAGE_MARKER in content or content.startswith(AUTOMATED_MESSAGE_PREFIXES)
+
+
 def next_testing_state(content, is_testing, is_command):
-    if AGENT_MESSAGE_MARKER in content:
+    if is_automated_message(content):
         return is_testing
     is_review_feedback = REVIEW_FEEDBACK_PATTERN.search(content) is not None
     if is_command or is_review_feedback:
@@ -321,6 +326,15 @@ def message_text(content):
     return " ".join(block.get("text", "") for block in content if block.get("type") == "text")
 
 
+def user_prompt_text(event):
+    content = (event.get("message") or {}).get("content")
+    is_injected_block_list = isinstance(content, list) and event.get("isMeta")
+    if event["type"] != "user" or is_injected_block_list:
+        return ""
+
+    return message_text(content)
+
+
 def session_points(events, switches, issue_lookup):
     state = SessionState()
     points = []
@@ -331,11 +345,12 @@ def session_points(events, switches, issue_lookup):
         edited_paths = ()
         logged_test_hours = 0.0
         is_test_report = False
-        if event["type"] == "user":
-            is_test_report = state.last_assistant_asked_for_test and bool(TEST_REPORT_PATTERN.search(message_text(content)))
-        if event["type"] == "user" and isinstance(content, str):
-            apply_user_prompt(state, content, timestamp, issue_lookup)
-            logged_test_issue, logged_test_hours = parse_logged_test(content)
+        prompt_text = user_prompt_text(event)
+        if prompt_text:
+            is_person_reporting = state.last_assistant_asked_for_test and not is_automated_message(prompt_text)
+            is_test_report = is_person_reporting and bool(TEST_REPORT_PATTERN.search(prompt_text))
+            apply_user_prompt(state, prompt_text, timestamp, issue_lookup)
+            logged_test_issue, logged_test_hours = parse_logged_test(prompt_text)
             if logged_test_hours:
                 state.link_issue(issue_lookup.resolve(logged_test_issue), timestamp)
         if event["type"] == "assistant" and isinstance(content, list):
