@@ -91,4 +91,6 @@ Use this structure (translate the headings to the output language):
 Checked, no risk: <category>, <category> (<short reason if not obvious>), ...
 ```
 
+**Plan with an `## Overview` diagram** (format: `~/.claude/skills/issue-docs/plan-format.md`): add to each Missing or Possible finding the overview box that causes it, and a proposed outcome: how the plan can handle it, or "accept" with what the user lives with. This is the one case where a fix is proposed without being asked. Mark a finding whose handling would change the direction as "needs a question". The skill still does not edit the file: the caller (e.g. `feature-discuss`) draws the findings in.
+
 Every one of the 11 categories must appear in the report under exactly one of these sections. Put all categories with no finding in one line: `Checked, no risk: <category names>`; add a reason only where it is not obvious. If nothing is missing, say so plainly and still list every category checked. Do not end with offers to fix, edit the spec, or do more work — the user decides next steps.

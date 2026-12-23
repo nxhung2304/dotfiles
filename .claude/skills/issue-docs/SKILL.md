@@ -39,7 +39,7 @@ Match the language and style of a recent folder under `specs/issues/`.
 |---|---|---|
 | **issue.md** | There is an original request and no existing issue file covers it | The original request/issue verbatim (user input or `gh issue view <n>`), a status line, and scope decided so far |
 | **investigate.md** | Something was actually investigated | Findings labelled **Confirmed** (cite file:line or log), **Unconfirmed**, or **Cannot confirm** (say what's needed); open questions. Bug: symptom, repro, root cause. Feature: current state, constraints, options considered. |
-| **implement.md** | A plan exists | Affected files/modules, concrete steps (by phase if several), order and dependencies, risks. No verification steps. |
+| **implement.md** | A plan exists | The plan, in the format of [plan-format.md](./plan-format.md): a full plan with diagrams when there is a real choice, a short one otherwise. The Code report is added to it later. No verification steps. |
 | **testcases.md** | Test cases were discussed, or implementation is about to start | Two checklists: **Auto-generatable tests** (unit, mocks, simulated events) and **Tests required on a real device / environment**, written in the runnable format below |
 | **report.md** | A report for the leader was finalized in the conversation, or the user asks for the file | The final report as-is. Never draft it here — that's the `report` skill's job. |
 

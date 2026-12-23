@@ -13,6 +13,7 @@ Steps:
 - Extract: issue number from the "GitHub Issue: #XX" line (NOT from the filename prefix!)
 - Extract: title from the "Title:" field
 - Check: "Review: Approved" — if not approved, stop and notify
+- If `specs/issues/[spec-filename]/implement.md` exists and contains `]:::ask` or `}:::ask`, a question is still open: stop and name it
 - IMPORTANT: Use the GitHub Issue number (e.g., #26 → 26), NOT the spec filename prefix (000)
 
 2. Pick the base branch
@@ -31,7 +32,8 @@ Steps:
 3b. Link the spec files into the worktree (specs may be untracked, so the worktree can lack them)
 - If `<worktree_path>/specs` does not exist → `ln -s <repo_root>/specs <worktree_path>/specs`
 - Else if `<worktree_path>/specs/issues/[spec-filename].md` does not exist → `ln -s <repo_root>/specs/issues/[spec-filename].md` to the same path in the worktree (create the folder first with `mkdir -p`)
-- Skip when the spec is already in the worktree
+- Do the same for the issue's folder `specs/issues/[spec-filename]/` (it holds the plan, `implement.md`) when it exists in the original repo but not in the worktree
+- Skip what is already in the worktree
 
 4. Notify Slack that work is starting (optional — only if `slack-channel-id` is present in CLAUDE.md)
 - If absent → skip, `thread_ts = null`

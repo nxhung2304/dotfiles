@@ -27,7 +27,7 @@ Flow: `plan-idea → plan-prd → plan-stack → plan-design → plan-story → 
 | Skill | Usage | Description |
 | :--- | :--- | :--- |
 | **[github-issues-to-md](./github-issues-to-md/SKILL.md)** | needs `owner`, `repo`, `issue_number` | Fetches a GitHub Issue via MCP, converts to Markdown, saves as `specs/issues/[issue-number]-[slug].md`. |
-| **[feature-discuss](./feature-discuss/SKILL.md)** | `/feature-discuss <feature-name>`, `/feature-discuss save`, `/feature-discuss finalize #<number>` | `discuss` (default, read-only): design discussion for a feature/improvement/proposal. `save`: persists the discussion via `issue-docs`, no issue number needed. `finalize`: on an explicit signal with an issue number, writes the pipeline spec file `specs/issues/<n>-<slug>.md` and links it to the saved folder. Before writing, `finalize` runs a trigger-based completeness checklist (state/auth/soft-delete/association/validation/CRUD/self-targeting questions + contradiction check) and writes the decisions into the spec. |
+| **[feature-discuss](./feature-discuss/SKILL.md)** | `/feature-discuss <feature-name>`, `/feature-discuss save`, `/feature-discuss finalize #<number>` | The **Plan** half of a feature. `discuss` (default): design discussion; real choices go into a plan file with clickable diagrams (`specs/issues/<slug>/implement.md`, format in [plan-format.md](./issue-docs/plan-format.md)), small work gets a few lines in chat. `save`: persists the discussion via `issue-docs`, no issue number needed. `finalize`: on an explicit signal with an issue number, writes the pipeline spec file `specs/issues/<n>-<slug>.md` and links it to the saved folder. Before writing, `finalize` runs a trigger-based completeness checklist (state/auth/soft-delete/association/validation/CRUD/self-targeting questions + contradiction check) and writes the decisions into the spec. |
 | **[fix-issue](./fix-issue/SKILL.md)** | `/fix-issue` or state the issue number/bug description | Phase 1: investigates the bug via Q&A + code tracing, produces a root cause + fix plan. Only saves the issue docs (via `issue-docs`) under `specs/issues/` once the user confirms they're starting a real fix. |
 | **[issue-docs](./issue-docs/SKILL.md)** | `/issue-docs` or "lưu vào specs/issues"; also called by `fix-issue` | Creates/updates linked docs under `specs/issues/<n>-<slug>/` for any task type, picking only the files the current stage needs (`issue.md`, `investigate.md`, `implement.md`, `testcases.md`, `report.md`) and reusing existing ones. |
 | **[report](./report/SKILL.md)** | `/report` or ask to report/estimate for a leader | Writes/refines any leader-facing message (bug report, estimate/proposal, status, decision ask) in plain language; structure scales with task scope. |
@@ -61,9 +61,9 @@ Complete automated workflow for implementing issues from spec to merged PR:
 
 | Skill | Usage | Description |
 | :--- | :--- | :--- |
-| **[implement-issue](./implement-issue/SKILL.md)** | `/implement-issue <spec-filename>` or `/implement-issue <spec-filename> local=true` | **Orchestrator** — coordinates full issue implementation: prepare → code → quality (`quality-runner` agent) → finalize. Main entry point for spec implementation. Runs sequentially without stopping; max 3 fix attempts per failing check. `local=true` stops after the quality check — no commit, no push, no PR, no Slack. Manual-only (`disable-model-invocation`). |
+| **[implement-issue](./implement-issue/SKILL.md)** | `/implement-issue <spec-filename>` or `/implement-issue <spec-filename> local=true` | **Orchestrator** — coordinates full issue implementation: prepare → code → quality (`quality-runner` agent) → finalize. Main entry point for spec implementation. The **Code** half of a feature: runs sequentially and stops only when a decision settled in the plan must change; reports back on the plan's diagram. Max 3 fix attempts per failing check. `local=true` stops after the quality check — no commit, no push, no PR, no Slack. Manual-only (`disable-model-invocation`). |
 | **[implement-prepare](./implement-prepare/SKILL.md)** | used internally by `implement-issue` | Checks out + pulls `develop`/`main`, verifies `Review: Approved`, creates branch `feature/[user]-#[issue]-[slug]`, notifies Slack if configured. |
-| **[implement-code](./implement-code/SKILL.md)** | used internally | Reads the spec's Implementation Checklist, codes each item, calls `rule-lookup`/`design-checker`/`code-reviewer` as needed. |
+| **[implement-code](./implement-code/SKILL.md)** | used internally | Reads the spec's Implementation Checklist, codes each item, calls `rule-lookup`/`design-checker`/`code-reviewer` as needed, adds the Code report to the plan. |
 | **[implement-finalize](./implement-finalize/SKILL.md)** | used internally | Commits, updates spec status → `PR: Draft`, pushes, opens a Draft PR via GitHub MCP, notifies Slack. |
 
 ### 🤝 Cross-Session
@@ -110,8 +110,8 @@ plan-idea                        # idea → specs/idea.md
 
 **New feature, from idea to PR:**
 ```
-feature-discuss <name>          # discuss design, finalize (runs completeness checklist) → writes specs/issues/<n>.md
-  → implement-issue <spec>       # prepare → code → quality → finalize (branch, commit, draft PR)
+feature-discuss <name>          # Plan: decide on diagrams, finalize (runs completeness checklist) → writes specs/issues/<n>.md
+  → implement-issue <spec>       # Code: prepare → code → quality → finalize (branch, commit, draft PR, report on the plan's diagram)
   → review-issue                 # merged review before requesting human review
   → (fix any MUST/SHOULD findings, re-run review-issue if needed)
 ```
