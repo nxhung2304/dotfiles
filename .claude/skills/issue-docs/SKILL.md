@@ -40,7 +40,7 @@ Match the language and style of a recent folder under `specs/issues/`.
 | **issue.md** | There is an original request and no existing issue file covers it | The original request/issue verbatim (user input or `gh issue view <n>`), a status line, and scope decided so far |
 | **investigate.md** | Something was actually investigated | Findings labelled **Confirmed** (cite file:line or log), **Unconfirmed**, or **Cannot confirm** (say what's needed); open questions. Bug: symptom, repro, root cause. Feature: current state, constraints, options considered. |
 | **implement.md** | A plan exists | The plan, in the format of [plan-format.md](./plan-format.md): a full plan with diagrams when there is a real choice, a short one otherwise. The Code report is added to it later. No verification steps. |
-| **testcases.md** | Test cases were discussed, or implementation is about to start | Two checklists: **Auto-generatable tests** (unit, mocks, simulated events) and **Tests required on a real device / environment**, written in the runnable format below |
+| **testcases.md** | Test cases were discussed, or implementation is about to start | Two checklists: **Auto-generatable tests** (unit, mocks, simulated events) and **Tests required on a real device / environment**, written as a short checklist by default (see below) |
 | **report.md** | A report for the leader was finalized in the conversation, or the user asks for the file | The final report as-is. Never draft it here — that's the `report` skill's job. |
 
 For each file:
@@ -48,9 +48,22 @@ For each file:
 - **Already exists** → don't recreate it. Update only the parts the new findings change, and keep everything the user wrote.
 - **Not needed yet** → skip it. A later stage (or a later run of this skill) adds it.
 
-### testcases.md — runnable format
+### testcases.md — short checklist by default
 
-Goal: the tester only reads the file, copies, runs and compares. No need to look anything up or guess.
+Match the size of the file to how hard the test is. The tester is a developer who knows the app: do not explain how to start the backend, run the app, sign in or tap through tabs.
+- **Default (short checklist)**: one or two lines on how to test, one line on what counts as a pass, then one line per case. About 15 lines in total. No setup section, shared commands, debug switches, per-tap steps or `## Related` section. Example:
+  ```
+  For each case: change the text size in the phone settings, open the app, scroll through every tab.
+  Pass: no cut text, no word split across lines.
+  - [ ] 1. iPhone, largest text size
+  - [ ] 2. Same as 1, with Bold Text on
+  ```
+- **Detailed format (below)**: only for a case that cannot be done without it, such as preparing or changing data outside the app, an exact order or timing, or a state that is hard to reach. Use it for that case only and keep the others at one line. Also use it when the user asks for detailed steps or someone who does not know the app will test.
+- The Vietnamese copy, sync and "keep the file short" rules below apply to both.
+- This wins over the general rule on writing complete steps for a first-time reader.
+
+#### Detailed format
+
 - **Setup** (once per session): what to start, where, which account and test data. One copy-paste command per step, with the expected result right after it.
 - **Shared commands**: write each one as its own `###` heading (the name, no extra words) followed by a code block, and refer to it from every step as a link to that heading, e.g. `[Add test request](#add-test-request)`, so a click jumps to the command. Do the same for a translated copy, with the same English names. When cases need to prepare, inspect, or change data outside the app (backend console, database, admin tool, simulator), define each action once, with a bold name, as one self-contained line (includes `cd`, no placeholders to fill in). Prefer acting on "the latest matching record" over asking for an id. Limit them to the test data. Every command that changes shared state (memberships, settings, flags) gets a paired restore command.
 - **Each case**: numbered steps. Each step is a command to run (by its bold name) or an action in the app using the exact UI labels. Put the expected result right after the step that produces it. Finish with a check command and the output that means pass.
