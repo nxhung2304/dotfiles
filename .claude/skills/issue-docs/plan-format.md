@@ -89,6 +89,10 @@ When the user answers:
 2. In the overview, change the box to `Q1: đã chọn A` and remove `:::ask`. Redraw whatever the choice changes.
 3. Redo the risks when the choice was not the recommended one.
 
+When the user is away and asked for the recommended options to be taken (`vibe-issue` with `auto-approve-spec=true`):
+1. Put `**Tự chọn: A** — <reason>` under the question instead of `Đã chốt`, and keep every option in full, so the user can still change it.
+2. In the overview, change the box to `Q1: tự chọn A` and remove `:::ask`.
+
 The plan is ready to approve when no `:::ask` box is left.
 
 ### Risks
@@ -173,10 +177,11 @@ flowchart TD
 
 - A module box opens its main file at the right line: `#L<line>`, path relative to this file. Check that each path exists.
 - One `### N<n>` for each yellow or purple note, 1–2 lines: what it is and what the user should do or know. No code walk-through.
+- Each `Tự chọn` answer gets a yellow note: what was chosen, with a link to its question.
 - Everything matches and nothing needs attention: say so in the bold line and add no notes.
 - The user approves the plan, not this report: never use it to slip in a changed decision (see "During Code").
 
 ## During Code
 
 - **Stop and ask** only when a decision the user settled must change: a `Đã chốt` answer, or a risk they accepted that turns out worse or a handling that does not work. Give what was found, the affected `Q`/`R`, and a new recommended option. Leave the code as it is until they answer.
-- **Everything else**: decide, continue, and record it as a purple note in the report.
+- **Everything else**, including a `Tự chọn` answer or a risk the user has not accepted themselves: decide, continue, and record it as a purple note in the report.
